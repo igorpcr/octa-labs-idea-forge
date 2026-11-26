@@ -1,5 +1,10 @@
 # OCTA — ajustes institucionais
 
+## Reconciliação GitHub / Lovable
+- [x] Incorporar autorização administrativa e correções de tipagem do Lovable na branch de reconciliação.
+- [ ] Validar CI do commit final, conferir tipos Supabase contra o esquema real e confirmar a instância efetiva. Projetos conectados retornaram INACTIVE em 26/11/2026; consulta ao banco indisponível.
+- [ ] Testar sessões reais e publicar somente após aprovação; não alterar privilégios nem ativar pagamentos.
+
 ## Correção do webhook BlackPix
 - [ ] Conferir implementação de main e substituir endpoint legado por inbox autenticada e idempotente.
 - [ ] Verificar banco, variáveis servidor, permissões e persistência antes do HTTP 200; testar erros sanitizados.
