@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   signup: vi.fn(),
   permission: vi.fn(),
   receipts: vi.fn(),
+  checkRuntime: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -27,6 +28,7 @@ vi.mock("@/lib/blackpix-diagnostics.functions", () => ({
   diagnosticAccess: mocks.permission,
   analyzeBlackPix: vi.fn(),
   listBlackPixReceipts: mocks.receipts,
+  checkBlackPixRuntime: mocks.checkRuntime,
 }));
 
 async function open(path: string) {
@@ -112,6 +114,8 @@ describe("Existing account flow events", () => {
     expect(mocks.permission).not.toHaveBeenCalled();
     expect(mocks.receipts).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Analisar aviso" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verificar conexão" })).toBeNull();
+    expect(mocks.checkRuntime).not.toHaveBeenCalled();
     expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
   });
   it("denies non-admin response from the server without fetching private receipts", async () => {
@@ -144,6 +148,17 @@ describe("Existing account flow events", () => {
     mocks.permission.mockResolvedValue({ isAdmin: true });
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(mocks.receipts).toHaveBeenCalledOnce());
+  });
+  it("runs read-only connection validation only on explicit admin action", async () => {
+    mocks.account.user={id:"test-admin"};
+    mocks.permission.mockResolvedValue({isAdmin:true});
+    mocks.checkRuntime.mockResolvedValue({provider:{status:"verified",httpStatus:200},databaseAvailable:true,inboxCount:1,pendingCount:1});
+    await open("/_authenticated/admin/blackpix");
+    const button=await screen.findByRole("button",{name:"Verificar conexão"});
+    expect(mocks.checkRuntime).not.toHaveBeenCalled();
+    await act(async()=>{fireEvent.change(screen.getByLabelText("ID de depósito existente (opcional)"),{target:{value:"existing-test-deposit"}});fireEvent.click(button);});
+    expect(mocks.checkRuntime).toHaveBeenCalledExactlyOnceWith({data:{depositId:"existing-test-deposit"}});
+    expect(await screen.findByText(/Consulta autenticada confirmada/)).toBeTruthy();
   });
   it("shows verified webhook history without identifiers or private content", async () => {
     mocks.account.user = { id: "test-admin" };
