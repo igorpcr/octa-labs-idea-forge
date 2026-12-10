@@ -26,7 +26,7 @@ export async function receiveBlackPixNotification(request: Request, secret: stri
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return json(400, { error: "invalid_payload" });
   // Normalize ordering and whitespace in verified signature fields to deduplicate exact retries.
   const fields = new Map((signature ?? "").split(",").map(part => part.trim().split("=") as [string, string]));
-  const digest = createHash("sha256").update(fields.get("t") + "." + fields.get("v1")).digest("hex");
+  const digest = createHash("sha256").update("t=" + fields.get("t") + ",v1=" + fields.get("v1")).digest("hex");
   try { await deps.store(digest, payload as Record<string, unknown>); }
   catch {
     console.error("[blackpix_webhook] storage_unavailable");
