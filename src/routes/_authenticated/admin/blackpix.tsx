@@ -14,6 +14,7 @@ import {
   analyzeBlackPix,
   diagnosticAccess,
   listBlackPixReceipts,
+  checkBlackPixRuntime,
 } from "@/lib/blackpix-diagnostics.functions";
 import type { BlackPixAudit } from "@/lib/blackpix-audit";
 import { checkoutHead } from "@/lib/octa-cart";
@@ -57,6 +58,23 @@ function BlackPixDiagnostics() {
   const [receipts, setReceipts] = useState<BlackPixAudit[]>([]);
   const [receiptsBusy, setReceiptsBusy] = useState(false);
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
+  const [depositId, setDepositId] = useState("");
+  const [connectionBusy, setConnectionBusy] = useState(false);
+  const [connection, setConnection] = useState<Awaited<ReturnType<typeof checkBlackPixRuntime>> | null>(null);
+  const [connectionError, setConnectionError] = useState(false);
+  const checkRuntime = useServerFn(checkBlackPixRuntime);
+  async function validateConnection() {
+    setConnectionBusy(true);
+    setConnection(null);
+    setConnectionError(false);
+    try {
+      setConnection(await checkRuntime({ data: { depositId: depositId.trim() || undefined } }));
+    } catch {
+      setConnectionError(true);
+    } finally {
+      setConnectionBusy(false);
+    }
+  }
   const checkAccess = useServerFn(diagnosticAccess);
   const analyze = useServerFn(analyzeBlackPix);
   const listReceipts = useServerFn(listBlackPixReceipts);
@@ -74,6 +92,8 @@ function BlackPixDiagnostics() {
       }
       setAccess("loading");
       setReceipts([]);
+      setConnection(null);
+      setDepositId("");
       setResult(null);
       try {
         const permission = await checkAccess();
@@ -160,6 +180,29 @@ function BlackPixDiagnostics() {
           </div>
         )}
         {access === "admin" && (
+          <section className="mt-8 space-y-4 rounded-lg border border-border p-5">
+            <h2 className="text-xl font-semibold">Validação da conexão API</h2>
+            <p className="text-sm text-muted-foreground">Consulta somente leitura. Não cria cobranças nem altera pagamentos. Informe um ID de depósito já existente da sua conta, ou deixe em branco para usar um depósito registrado no sistema, se houver.</p>
+            <label htmlFor="existing-deposit" className="block text-sm font-medium">ID de depósito existente (opcional)</label>
+            <input id="existing-deposit" value={depositId} maxLength={128} pattern="[A-Za-z0-9_-]*" onChange={e=>setDepositId(e.target.value)} className="h-11 w-full rounded-md border border-input bg-background px-3" autoComplete="off" />
+            <Button type="button" disabled={connectionBusy || !/^[A-Za-z0-9_-]{0,128}$/.test(depositId.trim())} onClick={()=>void validateConnection()}>
+              {connectionBusy ? "Validando…" : "Verificar conexão"}
+            </Button>
+            {connectionError && <p role="alert" className="text-destructive">Não foi possível validar a conexão.</p>}
+            {connection && <div role="status" className="space-y-1 text-sm">
+              <p>API: {({
+                missing_key:"Chave não cadastrada", invalid_key:"Formato de chave inválido",
+                not_tested:"Chave configurada; falta um depósito existente para provar a autenticação",
+                verified:"Consulta autenticada confirmada", rejected:"Credencial rejeitada",
+                not_found:"Depósito não encontrado; autenticação não comprovada",
+                provider_error:"Resposta inesperada do provedor", unavailable:"Consulta indisponível",
+              })[connection.provider.status]}{connection.provider.httpStatus !== null ? " (HTTP " + connection.provider.httpStatus + ")" : ""}.</p>
+              <p>Banco BlackPix: {connection.databaseAvailable ? "Acessível" : "Indisponível"}.</p>
+              {connection.inboxCount !== null && <p>Avisos armazenados: {connection.inboxCount} · Pendentes: {connection.pendingCount}</p>}
+            </div>}
+          </section>
+        )}
+        {access === "admin" && (
           <form onSubmit={submit} className="mt-8 space-y-6 border-y border-border py-8">
             <div>
               <label htmlFor="notice-status" className="mb-2 block font-medium">
@@ -233,7 +276,7 @@ function BlackPixDiagnostics() {
               </Button>
             </div>
             <p className="mt-3 text-sm text-muted-foreground">
-              Os 50 avisos verificados mais recentes aparecem aqui. Tentativas sem assinatura válida
+              Os 50 registros históricos de falhas aparecem aqui; a caixa de entrada atual é verificada acima. Tentativas sem assinatura válida
               são rejeitadas e não são gravadas.
             </p>
             {receiptsBusy && (
