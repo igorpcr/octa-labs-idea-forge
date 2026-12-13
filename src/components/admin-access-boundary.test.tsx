@@ -5,11 +5,12 @@ import { AdminAccessBoundary } from "./admin-access-boundary";
 import { AdminNavigation } from "./admin-navigation";
 
 const mocks = vi.hoisted(() => ({
-  account: { user: { id: "first" } as { id: string } | null, loading: false, sessionIssue: false, recovery: false },
+  account: { user: { id: "first" } as { id: string } | null, loading: false, sessionIssue: false, recovery: false, assurance: "aal2" as "aal1" | "aal2" | null },
   check: vi.fn(),
 }));
 vi.mock("@/components/auth-context", () => ({ useAccount: () => mocks.account }));
 vi.mock("@/lib/blackpix-diagnostics.functions", () => ({ diagnosticAccess: mocks.check }));
+vi.mock("@/components/admin-mfa-panel", () => ({ AdminMfaPanel: ({ onVerified }: { onVerified?: () => void }) => <button onClick={onVerified}>Confirmar MFA</button> }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) =>
@@ -17,9 +18,9 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const content = () => <AdminAccessBoundary><AdminNavigation current="blackpix"/><p>Conteúdo privado</p></AdminAccessBoundary>;
-const permission = (userId: string, isAdmin: boolean) => ({ userId, isAdmin });
+const permission = (userId: string, isAdmin: boolean, mfaVerified = true) => ({ userId, isAdmin, mfaVerified });
 beforeEach(() => {
-  mocks.account = { user: { id: "first" }, loading: false, sessionIssue: false, recovery: false };
+  mocks.account = { user: { id: "first" }, loading: false, sessionIssue: false, recovery: false, assurance: "aal2" };
   mocks.check.mockReset();
 });
 afterEach(cleanup);
@@ -76,6 +77,30 @@ describe("Administrative access boundary", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("não possui permissão");
     await act(async () => resolvePrevious(permission("first", true)));
     expect(screen.queryByText("Conteúdo privado")).not.toBeInTheDocument();
+  });
+  it("requires a new verified server response after the second factor", async () => {
+    mocks.check.mockResolvedValueOnce(permission("first", true, false)).mockResolvedValueOnce(permission("first", true, true));
+    render(content());
+    const confirm = await screen.findByRole("button", { name: "Confirmar MFA" });
+    expect(screen.queryByText("Conteúdo privado")).not.toBeInTheDocument();
+    fireEvent.click(confirm);
+    expect(await screen.findByText("Conteúdo privado")).toBeVisible();
+    expect(mocks.check).toHaveBeenCalledTimes(2);
+  });
+  it("fails closed if the response does not specify MFA verification", async () => {
+    mocks.check.mockResolvedValue({ userId: "first", isAdmin: true });
+    render(content());
+    expect(await screen.findByRole("button", { name: "Confirmar MFA" })).toBeVisible();
+    expect(screen.queryByText("Conteúdo privado")).not.toBeInTheDocument();
+  });
+  it("unmounts private content immediately when the browser assurance level drops", async () => {
+    mocks.check.mockResolvedValueOnce(permission("first", true)).mockResolvedValueOnce(permission("first", true, false));
+    const view = render(content());
+    expect(await screen.findByText("Conteúdo privado")).toBeVisible();
+    mocks.account.assurance = "aal1";
+    view.rerender(content());
+    expect(screen.queryByText("Conteúdo privado")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Confirmar MFA" })).toBeVisible();
   });
   it("immediately removes already authorized content on logout", async () => {
     mocks.check.mockResolvedValue(permission("first", true));

@@ -98,7 +98,7 @@ describe("Existing account flow events", () => {
   });
   it("counts entry only after successful administrator authorization", async () => {
     mocks.account.user = { id: "test-admin" };
-    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin" });
+    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin", mfaVerified: true });
     await open("/_authenticated/admin/blackpix");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Analisar aviso" })).toBeTruthy(),
@@ -158,13 +158,13 @@ describe("Existing account flow events", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(mocks.receipts).not.toHaveBeenCalled();
     expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
-    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin" });
+    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin", mfaVerified: true });
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(mocks.receipts).toHaveBeenCalledOnce());
   });
   it("runs read-only connection validation only on explicit admin action", async () => {
     mocks.account.user={id:"test-admin"};
-    mocks.permission.mockResolvedValue({isAdmin:true,userId:"test-admin"});
+    mocks.permission.mockResolvedValue({isAdmin:true,userId:"test-admin",mfaVerified:true});
     mocks.checkRuntime.mockResolvedValue({provider:{status:"verified",httpStatus:200},databaseAvailable:true,inboxCount:1,pendingCount:1});
     await open("/_authenticated/admin/blackpix");
     const button=await screen.findByRole("button",{name:"Verificar conexão"});
@@ -175,7 +175,7 @@ describe("Existing account flow events", () => {
   });
   it("only starts the isolated payment on explicit administrative action and refreshes read-only", async () => {
     mocks.account.user = { id: "test-admin" };
-    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin" });
+    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin", mfaVerified: true });
     mocks.pixHomologation.mockResolvedValueOnce({ state: "not_started" }).mockResolvedValue({ state: "pending", orderId: "test-only", depositId: "test-deposit" });
     await open("/_authenticated/admin/blackpix");
     const start = await screen.findByRole("button", { name: "Gerar PIX teste de R$ 1,00" });
@@ -193,7 +193,7 @@ describe("Existing account flow events", () => {
   });
   it("allows USDT evidence lookup only on administrator action", async () => {
     mocks.account.user = { id: "test-admin" };
-    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin" });
+    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin", mfaVerified: true });
     mocks.checkUsdt.mockResolvedValue({ state: "checked", eventCount: 2, duplicateEvents: 0, invalidEvents: 0, truncated: false, deposits: [] });
     await open("/_authenticated/admin/blackpix");
     const button = await screen.findByRole("button", { name: "Consultar depósitos USDT" });
@@ -213,7 +213,7 @@ describe("Existing account flow events", () => {
   });
   it("shows verified webhook history without identifiers or private content", async () => {
     mocks.account.user = { id: "test-admin" };
-    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin" });
+    mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin", mfaVerified: true });
     mocks.receipts.mockResolvedValue({
       receipts: [
         {
