@@ -4,7 +4,7 @@ import { Eye, EyeOff, LoaderCircle, LogIn, Mail, ShieldCheck } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/auth-context";
 import { supabase } from "@/integrations/supabase/client";
-import { safeAuthDestination, signupNeedsConfirmation } from "@/lib/octa-auth";
+import { authFailureMessage, confirmPersistedSession, safeAuthDestination, signupNeedsConfirmation } from "@/lib/octa-auth";
 import { checkoutHead } from "@/lib/octa-cart";
 import { ImportedHeader, ImportedFooter } from "./index";
 import capturedCSS from "@/styles/site.css?raw";
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const { user, loading, signOut } = useAccount();
+  const { user, loading, signOut, sessionIssue } = useAccount();
   const { redirect = "/" } = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
@@ -60,13 +60,22 @@ function AuthPage() {
         if (signupNeedsConfirmation(data.session)) setNotice("Confira seu e-mail e clique no link de confirmação antes de entrar.");
         else await navigate({ to: redirect, replace: true });
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-        setPassword(""); await navigate({ to: redirect, replace: true });
+        setPassword("");
+        if (!data.user || !data.session || !(await confirmPersistedSession(() => supabase.auth.getSession(), data.user.id))) {
+          setError("A autenticação foi aceita, mas não foi possível confirmar a sessão neste navegador. Tente novamente.");
+          return;
+        }
+        // A redirect failure is not an invalid credential; keep the valid session.
+        try {
+          await navigate({ to: redirect, replace: true });
+        } catch {
+          setError("Você entrou, mas não foi possível abrir a área solicitada. Use Minha conta para continuar.");
+        }
       }
     } catch (failure) {
-      const code = failure && typeof failure === "object" && "code" in failure ? failure.code : null;
-      setError(code === "email_not_confirmed" ? "Confirme seu e-mail antes de entrar." : code === "over_email_send_rate_limit" ? "Limite temporário de e-mails. Aguarde antes de tentar novamente." : mode === "login" ? "Não foi possível entrar. Confira seu e-mail e senha." : "Não foi possível concluir. Confira os dados e tente novamente mais tarde.");
+      setError(authFailureMessage(failure, mode));
     } finally { setBusy(false); }
   }
   const inputClass = "h-12 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -89,6 +98,7 @@ function AuthPage() {
         </form>
         {mode !== "forgot" && <div className="mt-5 space-y-3 border-t border-border pt-5"><Button variant="outline" className="h-11 w-full" disabled={busy} onClick={() => void socialSignIn("google")}>Entrar com Google</Button><Button className="lovable-auth-button h-11 w-full" disabled={busy} onClick={() => void socialSignIn("lovable")}>Sign in with Lovable</Button></div>}
       </>}
+      {sessionIssue && !user && <p role="status" className="mt-5 text-sm text-muted-foreground">Não foi possível restaurar a sessão anterior. Tente entrar novamente.</p>}
       {error && <p role="alert" className="mt-5 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="mt-5 text-sm leading-relaxed text-highlight">{notice}</p>}
     </main><ImportedFooter /></div>;
