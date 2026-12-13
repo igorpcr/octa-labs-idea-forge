@@ -37,6 +37,16 @@ describe("OCTA session lifecycle", () => {
     stop();
     expect(s.unsubscribe).toHaveBeenCalledOnce();
   });
+  it("does not cancel pending login effects when the token refreshes immediately", async () => {
+    vi.useFakeTimers();
+    const s = source(), o = observer();
+    const stop = observeAuthSession(s.auth, o);
+    s.emit("SIGNED_IN", session("admin"));
+    s.emit("TOKEN_REFRESHED", session("admin"));
+    await vi.runAllTimersAsync();
+    expect(o.onEffects).toHaveBeenCalledExactlyOnceWith("SIGNED_IN", session("admin"));
+    stop();
+  });
   it("does not overwrite a newer login with a stale bootstrap read", async () => {
     vi.useFakeTimers();
     const s = source(), o = observer();
