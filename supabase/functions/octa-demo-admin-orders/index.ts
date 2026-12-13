@@ -17,6 +17,12 @@ Deno.serve(async (request) => {
     if (!auth.ok) return reply(401, { error: "unauthorized" });
     const user = await auth.json();
     if (!user?.id) return reply(401, { error: "unauthorized" });
+    // Auth has just verified this exact bearer token. Require its trusted AAL2 and matching subject.
+    try {
+      const encoded = token.slice(7).split(".")[1];
+      const claims = JSON.parse(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")));
+      if (claims.sub !== user.id || claims.aal !== "aal2") return reply(403, { error: "mfa_required" });
+    } catch { return reply(403, { error: "mfa_required" }); }
     // Authorization is enforced on the server, not merely by the admin page.
     const role = await fetch(`${url}/rest/v1/user_roles?user_id=eq.${encodeURIComponent(user.id)}&role=eq.admin&select=role&limit=1`, { headers, signal: AbortSignal.timeout(8000) });
     if (!role.ok) return reply(503, { error: "role_check_unavailable" });
