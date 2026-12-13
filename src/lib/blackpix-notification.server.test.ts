@@ -30,6 +30,29 @@ describe("live webhook handler contract (mocked storage/provider)", () => {
     expect((await receiveBlackPixNotification(req(),secret,deps)).status).toBe(200);
     expect(deps.store).toHaveBeenCalledBefore(deps.reconcile);
   });
+  it("stores a verified ping as processed without financial reconciliation", async () => {
+    const body = '{"type":"ping","data":{"message":"test-only"}}';
+    const deps = { store: vi.fn().mockResolvedValue(undefined), reconcile: vi.fn() };
+    expect((await receiveBlackPixNotification(req(body), secret, deps)).status).toBe(200);
+    expect(deps.store).toHaveBeenCalledWith(expect.any(String), JSON.parse(body), expect.any(String));
+    expect(Number.isFinite(Date.parse(deps.store.mock.calls[0][2]))).toBe(true);
+    expect(deps.reconcile).not.toHaveBeenCalled();
+  });
+  it("still fails closed for invalid ping signatures and unavailable storage", async () => {
+    const body = '{"type":"ping"}';
+    const deps = { store: vi.fn().mockRejectedValue(new Error("unavailable")), reconcile: vi.fn() };
+    expect((await receiveBlackPixNotification(req(body, false), secret, deps)).status).toBe(401);
+    expect(deps.store).not.toHaveBeenCalled();
+    expect((await receiveBlackPixNotification(req(body), secret, deps)).status).toBe(503);
+    expect(deps.reconcile).not.toHaveBeenCalled();
+  });
+  it("keeps other event types pending and reconciles them as before", async () => {
+    const body = '{"type":"other"}';
+    const deps = { store: vi.fn().mockResolvedValue(undefined), reconcile: vi.fn() };
+    expect((await receiveBlackPixNotification(req(body), secret, deps)).status).toBe(200);
+    expect(deps.store).toHaveBeenCalledWith(expect.any(String), JSON.parse(body), null);
+    expect(deps.store).toHaveBeenCalledBefore(deps.reconcile);
+  });
   it("normalizes signature ordering for retry deduplication", async () => {
     const first=req(); const signature=first.headers.get("X-BlackPix-Signature")!;
     const second=new Request("https://example.test/webhook",{method:"POST",body:'{"event":"test"}',headers:{"X-BlackPix-Signature":signature.split(",").reverse().join(", ")}});

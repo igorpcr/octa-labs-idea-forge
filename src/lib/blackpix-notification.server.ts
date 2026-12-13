@@ -5,7 +5,7 @@ const json = (status: number, payload: Record<string, string>) =>
   Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 
 type WebhookDependencies = {
-  store: (digest: string, payload: Record<string, unknown>) => Promise<void>;
+  store: (digest: string, payload: Record<string, unknown>, processedAt: string | null) => Promise<void>;
   reconcile: () => Promise<unknown>;
 };
 
@@ -27,12 +27,17 @@ export async function receiveBlackPixNotification(request: Request, secret: stri
   // Normalize ordering and whitespace in verified signature fields to deduplicate exact retries.
   const fields = new Map((signature ?? "").split(",").map(part => part.trim().split("=") as [string, string]));
   const digest = createHash("sha256").update("t=" + fields.get("t") + ",v1=" + fields.get("v1")).digest("hex");
-  try { await deps.store(digest, payload as Record<string, unknown>); }
+  const event = payload as Record<string, unknown>;
+  // Provider ping is a signed connectivity test, not a financial event.
+  const isPing = event.type === "ping";
+  try { await deps.store(digest, event, isPing ? new Date().toISOString() : null); }
   catch {
     console.error("[blackpix_webhook] storage_unavailable");
     return json(503, { error: "webhook_storage_unavailable" });
   }
-  try { await deps.reconcile(); }
-  catch { console.error("[blackpix_webhook] reconciliation_unavailable"); }
+  if (!isPing) {
+    try { await deps.reconcile(); }
+    catch { console.error("[blackpix_webhook] reconciliation_unavailable"); }
+  }
   return json(200, { status: "received" });
 }

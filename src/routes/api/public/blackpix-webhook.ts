@@ -3,10 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 async function receive(request: Request): Promise<Response> {
   const { receiveBlackPixNotification } = await import("@/lib/blackpix-notification.server");
   return receiveBlackPixNotification(request, process.env["BLACKPIX_WEBHOOK_SECRET"], {
-    store: async (digest, payload) => {
+    store: async (digest, payload, processedAt) => {
       const { getBlackPixSupabaseAdmin } = await import("@/lib/blackpix-supabase.server");
       const { error } = await getBlackPixSupabaseAdmin().from("blackpix_webhook_inbox").upsert(
-        { signature_digest: digest, event_payload: payload },
+        { signature_digest: digest, event_payload: payload, processed_at: processedAt },
         { onConflict: "signature_digest", ignoreDuplicates: true },
       );
       if (error) throw new Error("Storage unavailable");
