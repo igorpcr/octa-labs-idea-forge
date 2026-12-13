@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { History, LoaderCircle, LogOut, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { useAccount } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
+import { BlackPixUsdtReconciliation } from "@/components/blackpix-usdt-reconciliation";
 import { BlackPixHomologation } from "@/components/blackpix-homologation";
 import { ImportedHeader, ImportedFooter } from "../../index";
 import {
@@ -213,6 +214,7 @@ function BlackPixDiagnostics() {
           </section>
         )}
         {access === "admin" && <BlackPixHomologation key={user?.id} />}
+        {access === "admin" && <BlackPixUsdtReconciliation key={user?.id} />}
         {access === "admin" && (
           <form onSubmit={submit} className="mt-8 space-y-6 border-y border-border py-8">
             <div>

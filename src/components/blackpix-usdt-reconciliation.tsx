@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { Button } from "@/components/ui/button";
+import { checkBlackPixUsdt } from "@/lib/blackpix-diagnostics.functions";
+import type { UsdtIssue, UsdtReconciliation } from "@/lib/blackpix-usdt-reconciliation.server";
+
+const labels: Record<UsdtIssue, string> = {
+  invalid_event: "Aviso com dados inválidos", conflicting_event_id: "ID de aviso conflitante",
+  identity_mismatch: "Dados do depósito divergentes", conflicting_paid_events: "Confirmações conflitantes",
+  shared_transaction: "Transação associada a mais de um depósito", missing_creation: "Aviso de criação não encontrado",
+  missing_confirmations: "Confirmações de rede insuficientes", amount_difference: "Valor recebido diferente do solicitado",
+  invalid_credit: "Valor líquido informado superior ao recebido",
+};
+const display = (value: string | null) => value === null ? "—" : value.replace(".", ",") + " USDT";
+
+export function BlackPixUsdtReconciliation() {
+  const check = useServerFn(checkBlackPixUsdt);
+  const [result, setResult] = useState<UsdtReconciliation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  async function refresh() {
+    setBusy(true); setError(false); setResult(null);
+    try { setResult(await check()); } catch { setError(true); } finally { setBusy(false); }
+  }
+  return (
+    <section className="mt-8 space-y-4 rounded-lg border border-border p-5" aria-labelledby="usdt-title">
+      <h2 id="usdt-title" className="text-xl font-semibold">Conciliação de depósitos USDT</h2>
+      <p className="text-sm text-muted-foreground">Consulta somente leitura dos avisos autenticados de criação e pagamento na rede BEP20. Valores informados pelo webhook não constituem confirmação independente da API. Nenhum saldo é creditado ou pagamento liberado.</p>
+      <Button type="button" disabled={busy} onClick={() => void refresh()}>{busy ? "Consultando…" : "Consultar depósitos USDT"}</Button>
+      {(error || result?.state === "unavailable") && <p role="alert" className="text-destructive">Não foi possível consultar os avisos USDT.</p>}
+      {result?.state === "checked" && <div className="space-y-4" aria-live="polite">
+        <p className="text-sm">Avisos: {result.eventCount} · Repetições: {result.duplicateEvents} · Inválidos: {result.invalidEvents}</p>
+        {result.truncated && <p role="alert">Histórico parcial: exibindo os 500 avisos mais recentes. Não use este recorte para fechar o saldo.</p>}
+        {result.invalidEvents > 0 && <p role="alert">Existem avisos não classificados. Revise o histórico antes da conciliação.</p>}
+        {result.deposits.length === 0 && <p>Nenhum depósito BEP20 identificado.</p>}
+        {result.deposits.map(d => <article key={d.reference} className="space-y-2 rounded-md border border-border p-4 text-sm">
+          <h3 className="font-semibold">Depósito {d.reference} · {d.network}</h3>
+          <p className="font-medium">{d.state === "awaiting_payment" ? "Aguardando pagamento" : d.state === "review_required" ? "Revisão necessária" : "Aviso de pagamento recebido — API pendente"}</p>
+          <dl className="grid grid-cols-2 gap-2">
+            <dt>Solicitado</dt><dd>{display(d.requested)}</dd>
+            <dt>Recebido (aviso)</dt><dd>{display(d.received)}</dd>
+            <dt>Líquido (aviso)</dt><dd>{display(d.credited)}</dd>
+            <dt>Diferença (solicitado − recebido)</dt><dd>{display(d.difference)}</dd>
+            <dt>Taxa informada</dt><dd>{d.feePercent === null ? "—" : d.feePercent + "%"}</dd>
+            <dt>Confirmações</dt><dd>{d.confirmations === null ? "—" : d.confirmations + " / " + d.requiredConfirmations}</dd>
+          </dl>
+          {d.issues.length > 0 && <ul className="list-disc pl-5">{d.issues.map(issue => <li key={issue}>{labels[issue]}</li>)}</ul>}
+        </article>)}
+      </div>}
+    </section>
+  );
+}
