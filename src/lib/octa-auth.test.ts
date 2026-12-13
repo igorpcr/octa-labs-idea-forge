@@ -10,6 +10,9 @@ describe("Account access", () => {
     expect(safeAuthDestination("https://example.com")).toBe("/");
     expect(safeAuthDestination("//example.com")).toBe("/");
     expect(safeAuthDestination("/admin/blackpix")).toBe("/admin/blackpix");
+    expect(safeAuthDestination("/admin/checkout-homologacao")).toBe("/admin/checkout-homologacao");
+    expect(safeAuthDestination("/admin/checkout-homologacao?next=https://example.com")).toBe("/");
+    expect(safeAuthDestination("/admin/unknown")).toBe("/");
   });
   it("distinguishes rejected credentials from technical session failures", () => {
     expect(authFailureMessage({ code: "invalid_credentials" }, "login")).toMatch(/incorretos/);

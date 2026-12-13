@@ -14,14 +14,14 @@ import {
 } from "@/lib/blackpix-diagnostics";
 import {
   analyzeBlackPix,
-  diagnosticAccess,
   listBlackPixReceipts,
   checkBlackPixRuntime,
 } from "@/lib/blackpix-diagnostics.functions";
 import type { BlackPixAudit } from "@/lib/blackpix-audit";
 import { checkoutHead } from "@/lib/octa-cart";
 import capturedCSS from "@/styles/site.css?raw";
-import { accessFailureState, type BlackPixAccess } from "@/lib/blackpix-access";
+import { AdminAccessBoundary } from "@/components/admin-access-boundary";
+import { AdminNavigation } from "@/components/admin-navigation";
 
 export const Route = createFileRoute("/_authenticated/admin/blackpix")({
   head: () => ({
@@ -47,9 +47,11 @@ const receiptStatusLabels: Record<BlackPixAudit["processing_status"], string> = 
 };
 
 function BlackPixDiagnostics() {
+  return <AdminAccessBoundary><BlackPixDiagnosticsContent /></AdminAccessBoundary>;
+}
+
+function BlackPixDiagnosticsContent() {
   const { user, signOut } = useAccount();
-  const [access, setAccess] = useState<BlackPixAccess>("loading");
-  const [accessRevision, setAccessRevision] = useState(0);
   const [status, setStatus] = useState<DiagnosticInput["status"]>("blocked");
   const [errorCode, setErrorCode] = useState<DiagnosticInput["error"]>(
     "event_processing_unavailable",
@@ -77,45 +79,19 @@ function BlackPixDiagnostics() {
       setConnectionBusy(false);
     }
   }
-  const checkAccess = useServerFn(diagnosticAccess);
   const analyze = useServerFn(analyzeBlackPix);
   const listReceipts = useServerFn(listBlackPixReceipts);
   const trackedAccess = useRef<string | null>(null);
   useEffect(() => {
-    let active = true;
-    async function refresh() {
-      if (!user) {
-        trackedAccess.current = null;
-        if (active) {
-          setAccess("loading");
-          setResult(null);
-        }
-        return;
-      }
-      setAccess("loading");
-      setReceipts([]);
-      setConnection(null);
-      setDepositId("");
-      setResult(null);
+    if (user && trackedAccess.current !== user.id) {
+      trackedAccess.current = user.id;
       try {
-        const permission = await checkAccess();
-        if (active) {
-          setAccess(permission.isAdmin ? "admin" : "denied");
-          setResult(null);
-          if (permission.isAdmin && trackedAccess.current !== user.id) {
-            trackedAccess.current = user.id;
-            window.__lovableEvents?.track?.("project.admin_access_granted", { area: "blackpix" });
-          }
-        }
-      } catch (failure) {
-        if (active) setAccess(accessFailureState(failure));
+        window.__lovableEvents?.track?.("project.admin_access_granted", { area: "blackpix" });
+      } catch {
+        // Tracking must not interrupt authorized administration.
       }
     }
-    void refresh();
-    return () => {
-      active = false;
-    };
-  }, [checkAccess, user, accessRevision]);
+  }, [user?.id]);
   const refreshReceipts = useCallback(async () => {
     setReceiptsBusy(true);
     setReceiptsError(null);
@@ -130,8 +106,8 @@ function BlackPixDiagnostics() {
     }
   }, [listReceipts]);
   useEffect(() => {
-    if (access === "admin") void refreshReceipts();
-  }, [access, refreshReceipts]);
+    void refreshReceipts();
+  }, [refreshReceipts]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -159,29 +135,7 @@ function BlackPixDiagnostics() {
           <span className="text-sm font-medium uppercase">Administração OCTA</span>
         </div>
         <h1 className="mt-4 text-3xl font-semibold sm:text-4xl">Diagnóstico BlackPix</h1>
-        {access === "loading" && (
-          <p className="mt-8 text-muted-foreground" role="status">
-            Verificando acesso…
-          </p>
-        )}
-        {access === "denied" && (
-          <p className="mt-8 text-muted-foreground" role="alert">
-            Sua conta ainda não possui permissão de administrador.
-          </p>
-        )}
-        {(access === "error" || access === "signed_out") && (
-          <div className="mt-8">
-            <p className="text-muted-foreground" role="alert">
-              {access === "signed_out"
-                ? "Não foi possível validar sua sessão. Entre novamente para continuar."
-                : "Não foi possível verificar sua permissão por uma falha técnica. Seu acesso não foi negado."}
-            </p>
-            <Button variant="outline" className="mt-4" onClick={() => setAccessRevision((value) => value + 1)}>
-              <RefreshCw /> Tentar novamente
-            </Button>
-          </div>
-        )}
-        {access === "admin" && (
+        <div className="mt-6"><AdminNavigation current="blackpix" /></div>
           <section className="mt-8 space-y-4 rounded-lg border border-border p-5">
             <h2 className="text-xl font-semibold">Validação da conexão API</h2>
             <p className="text-sm text-muted-foreground">Consulta somente leitura. Não cria cobranças nem altera pagamentos. Deixe o ID em branco para verificar a autenticação da conta, mesmo sem depósitos. Informe um ID existente apenas para consultar esse depósito.</p>
@@ -212,10 +166,8 @@ function BlackPixDiagnostics() {
               </section>}
             </div>}
           </section>
-        )}
-        {access === "admin" && <BlackPixHomologation key={'pix-' + user?.id} />}
-        {access === "admin" && <BlackPixUsdtReconciliation key={'usdt-' + user?.id} />}
-        {access === "admin" && (
+        <BlackPixHomologation />
+        <BlackPixUsdtReconciliation />
           <form onSubmit={submit} className="mt-8 space-y-6 border-y border-border py-8">
             <div>
               <label htmlFor="notice-status" className="mb-2 block font-medium">
@@ -262,8 +214,6 @@ function BlackPixDiagnostics() {
               {busy ? "Analisando…" : "Analisar aviso"}
             </Button>
           </form>
-        )}
-        {access === "admin" && (
           <section
             className="mt-10 border-y border-border py-8"
             aria-labelledby="blackpix-receipts-title"
@@ -331,7 +281,6 @@ function BlackPixDiagnostics() {
               </ul>
             )}
           </section>
-        )}
         {error && (
           <p role="alert" className="mt-6 text-destructive">
             {error}
@@ -346,7 +295,6 @@ function BlackPixDiagnostics() {
             </p>
           </section>
         )}
-        {access !== "loading" && (
           <Button
             variant="ghost"
             className="mt-8"
@@ -357,7 +305,6 @@ function BlackPixDiagnostics() {
             <LogOut />
             Sair
           </Button>
-        )}
       </main>
       <ImportedFooter />
     </div>

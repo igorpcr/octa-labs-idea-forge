@@ -14,7 +14,7 @@ export const diagnosticAccess = createServerFn({ method: "GET" })
       .eq("user_id", context.userId)
       .eq("role", "admin")
       .maybeSingle();
-    return { isAdmin: checkedAdminRole({ data, error }) };
+    return { isAdmin: checkedAdminRole({ data, error }), userId: context.userId };
   });
 
 export const listBlackPixReceipts = createServerFn({ method: "GET" })
