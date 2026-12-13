@@ -35,7 +35,9 @@ export async function receiveBlackPixNotification(request: Request, secret: stri
     console.error("[blackpix_webhook] storage_unavailable");
     return json(503, { error: "webhook_storage_unavailable" });
   }
-  if (!isPing) {
+  // Crypto deposits remain pending for independent provider verification; they never trigger PIX order reconciliation.
+  const isUsdt = typeof event.type === "string" && event.type.startsWith("crypto_deposit.");
+  if (!isPing && !isUsdt) {
     try { await deps.reconcile(); }
     catch {
       console.error("[blackpix_webhook] reconciliation_unavailable");

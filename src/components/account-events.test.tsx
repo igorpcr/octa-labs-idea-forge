@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   receipts: vi.fn(),
   checkRuntime: vi.fn(),
   pixHomologation: vi.fn(),
+  checkUsdt: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -30,6 +31,7 @@ vi.mock("@/lib/blackpix-diagnostics.functions", () => ({
   analyzeBlackPix: vi.fn(),
   listBlackPixReceipts: mocks.receipts,
   checkBlackPixRuntime: mocks.checkRuntime,
+  checkBlackPixUsdt: mocks.checkUsdt,
 }));
 
 vi.mock("@/lib/blackpix-homologation.functions", () => ({ pixHomologation: mocks.pixHomologation }));
@@ -121,6 +123,8 @@ describe("Existing account flow events", () => {
     expect(mocks.checkRuntime).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Gerar PIX teste de R$ 1,00" })).toBeNull();
     expect(mocks.pixHomologation).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", {name: "Consultar depósitos USDT"})).toBeNull();
+    expect(mocks.checkUsdt).not.toHaveBeenCalled();
     expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
   });
   it("denies non-admin response from the server without fetching private receipts", async () => {
@@ -177,6 +181,17 @@ describe("Existing account flow events", () => {
     expect(start).toBeDisabled();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar status" })));
     expect(mocks.pixHomologation).toHaveBeenLastCalledWith({ data: { start: false } });
+  });
+  it("allows USDT evidence lookup only on administrator action", async () => {
+    mocks.account.user = { id: "test-admin" };
+    mocks.permission.mockResolvedValue({ isAdmin: true });
+    mocks.checkUsdt.mockResolvedValue({ state: "checked", eventCount: 2, duplicateEvents: 0, invalidEvents: 0, truncated: false, deposits: [] });
+    await open("/_authenticated/admin/blackpix");
+    const button = await screen.findByRole("button", { name: "Consultar depósitos USDT" });
+    expect(mocks.checkUsdt).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(button));
+    expect(mocks.checkUsdt).toHaveBeenCalledOnce();
+    expect(screen.getByText("Nenhum depósito BEP20 identificado.")).toBeTruthy();
   });
   it("shows verified webhook history without identifiers or private content", async () => {
     mocks.account.user = { id: "test-admin" };

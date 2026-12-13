@@ -141,3 +141,15 @@ export const checkBlackPixRuntime = createServerFn({ method: "POST" })
       return { provider, databaseAvailable, inboxCount, pendingCount, orderAudit };
     });
   });
+
+/** Read-only USDT evidence; server-side administrator gate precedes privileged access. */
+export const checkBlackPixUsdt = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: role, error } = await context.supabase
+      .from("user_roles").select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
+    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+      const { readUsdtReconciliation } = await import("./blackpix-usdt-reconciliation.server");
+      return readUsdtReconciliation();
+    });
+  });
