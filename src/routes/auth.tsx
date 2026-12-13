@@ -4,6 +4,7 @@ import { Eye, EyeOff, LoaderCircle, LogIn, Mail, ShieldCheck } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { AdminAccessBoundary } from "@/components/admin-access-boundary";
 import { AdminNavigation } from "@/components/admin-navigation";
+import { AdminMfaPanel } from "@/components/admin-mfa-panel";
 import { useAccount } from "@/components/auth-context";
 import { supabase } from "@/integrations/supabase/client";
 import { authFailureMessage, confirmPersistedSession, safeAuthDestination, signupNeedsConfirmation, type AuthDestination } from "@/lib/octa-auth";
@@ -87,7 +88,7 @@ function AuthPage() {
       <h1 className="mt-4 text-3xl font-semibold">{user ? "Minha conta" : mode === "signup" ? "Criar conta" : mode === "forgot" ? "Recuperar senha" : "Entrar"}</h1>
       {loading ? <p role="status" className="mt-8 text-muted-foreground">Verificando acesso…</p> : user ? <section className="mt-8 space-y-5">
         <p className="break-words text-muted-foreground">{user.email}</p>
-        <AdminAccessBoundary compact><AdminNavigation /></AdminAccessBoundary>
+        <AdminAccessBoundary compact><AdminNavigation /><AdminMfaPanel mode="manage" /></AdminAccessBoundary>
         <Button variant="outline" className="w-full" disabled={busy} onClick={() => { setBusy(true); void signOut().catch(() => setError("Não foi possível sair. Tente novamente.")).finally(() => setBusy(false)); }}>Sair da conta</Button>
       </section> : <>
         {mode !== "forgot" && <div className="mt-7 grid grid-cols-2 gap-1 border-b border-border pb-3" role="tablist" aria-label="Acesso à conta"><Button role="tab" aria-selected={mode === "login"} variant={mode === "login" ? "secondary" : "ghost"} disabled={busy} onClick={() => changeMode("login")}>Entrar</Button><Button role="tab" aria-selected={mode === "signup"} variant={mode === "signup" ? "secondary" : "ghost"} disabled={busy} onClick={() => changeMode("signup")}>Criar conta</Button></div>}
