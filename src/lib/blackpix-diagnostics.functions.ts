@@ -3,7 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { blackPixReceiptSelect, parseBlackPixReceipts } from "./blackpix-audit";
 import { diagnosticInput, safeDiagnosticInput, withAdminAccess } from "./blackpix-diagnostics";
-import { checkedAdminRole } from "./blackpix-access";
+import { checkedAdminRole, checkedAdminAuthorization } from "./blackpix-access";
+import { hasVerifiedMfa } from "./admin-mfa";
 
 export const diagnosticAccess = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -14,7 +15,7 @@ export const diagnosticAccess = createServerFn({ method: "GET" })
       .eq("user_id", context.userId)
       .eq("role", "admin")
       .maybeSingle();
-    return { isAdmin: checkedAdminRole({ data, error }), userId: context.userId };
+    return { isAdmin: checkedAdminRole({ data, error }), userId: context.userId, mfaVerified: hasVerifiedMfa(context.claims) };
   });
 
 export const listBlackPixReceipts = createServerFn({ method: "GET" })
@@ -26,7 +27,7 @@ export const listBlackPixReceipts = createServerFn({ method: "GET" })
       .eq("user_id", context.userId)
       .eq("role", "admin")
       .maybeSingle();
-    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+    return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
       const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");
       const supabaseAdmin = getBlackPixSupabaseAdmin();
       const { data, error: readError } = await supabaseAdmin
@@ -51,7 +52,7 @@ export const analyzeBlackPix = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .eq("role", "admin")
       .maybeSingle();
-    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+    return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
       const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
       try {
         const response = await generateResponse({
@@ -113,7 +114,7 @@ export const checkBlackPixRuntime = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { data: role, error } = await context.supabase
       .from("user_roles").select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
-    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+    return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
       const { checkBlackPixConnection } = await import("./blackpix-connection.server");
       const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");
       let inboxCount: number | null = null;
@@ -148,7 +149,7 @@ export const checkBlackPixUsdt = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data: role, error } = await context.supabase
       .from("user_roles").select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
-    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+    return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
       const { readUsdtReconciliation } = await import("./blackpix-usdt-reconciliation.server");
       return readUsdtReconciliation();
     });
@@ -160,7 +161,7 @@ export const registerBlackPixUsdt = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { data: role, error } = await context.supabase
       .from("user_roles").select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
-    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+    return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
       const { registerVerifiedUsdtInbox } = await import("./blackpix-usdt-reconciliation.server");
       return registerVerifiedUsdtInbox();
     });
