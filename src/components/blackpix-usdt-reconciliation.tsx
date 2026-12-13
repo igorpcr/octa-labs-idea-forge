@@ -7,7 +7,7 @@ import type { UsdtIssue, UsdtReconciliation } from "@/lib/blackpix-usdt-reconcil
 const labels: Record<UsdtIssue, string> = {
   invalid_event: "Aviso com dados inválidos", conflicting_event_id: "ID de aviso conflitante",
   identity_mismatch: "Dados do depósito divergentes", conflicting_paid_events: "Confirmações conflitantes",
-  shared_transaction: "Transação associada a mais de um depósito", missing_creation: "Aviso de criação não encontrado",
+  shared_transaction: "Transação associada a mais de um depósito", shared_request: "Solicitação associada a mais de um depósito", missing_creation: "Aviso de criação não encontrado",
   missing_confirmations: "Confirmações de rede insuficientes", amount_difference: "Valor recebido diferente do solicitado",
   invalid_credit: "Valor líquido informado superior ao recebido",
 };

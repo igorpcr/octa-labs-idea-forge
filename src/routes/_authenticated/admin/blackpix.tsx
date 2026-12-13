@@ -213,8 +213,8 @@ function BlackPixDiagnostics() {
             </div>}
           </section>
         )}
-        {access === "admin" && <BlackPixHomologation key={user?.id} />}
-        {access === "admin" && <BlackPixUsdtReconciliation key={user?.id} />}
+        {access === "admin" && <BlackPixHomologation key={'pix-' + user?.id} />}
+        {access === "admin" && <BlackPixUsdtReconciliation key={'usdt-' + user?.id} />}
         {access === "admin" && (
           <form onSubmit={submit} className="mt-8 space-y-6 border-y border-border py-8">
             <div>

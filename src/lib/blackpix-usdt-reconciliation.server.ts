@@ -70,6 +70,7 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
   const issues = new Map<string, Set<UsdtIssue>>();
   const seen = new Map<string, Snapshot>();
   const txOwners = new Map<string, Set<string>>();
+  const requestOwners = new Map<string, Set<string>>();
   let duplicateEvents = 0, invalidEvents = 0;
   function flag(id: string, issue: UsdtIssue) {
     if (!issues.has(id)) issues.set(id, new Set());
@@ -92,6 +93,8 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
     if (group.some(p => settlement(p) === settlement(s))) duplicateEvents++;
     group.push(s);
     groups.set(s.depositId, group);
+    const requestDeposits = requestOwners.get(s.requestId) ?? new Set<string>();
+    requestDeposits.add(s.depositId); requestOwners.set(s.requestId, requestDeposits);
     if (s.tx) {
       const owners = txOwners.get(s.tx) ?? new Set<string>();
       owners.add(s.depositId); txOwners.set(s.tx, owners);
@@ -99,6 +102,8 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
   }
   for (const owners of txOwners.values())
     if (owners.size > 1) for (const id of owners) flag(id, "shared_transaction");
+  for (const owners of requestOwners.values())
+    if (owners.size > 1) for (const id of owners) flag(id, "shared_request");
   const deposits: UsdtDeposit[] = [];
   for (const [id, group] of groups) {
     const paid = group.filter(s => s.kind === "paid");
@@ -112,7 +117,7 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
     if (p && p.received !== p.requested) flag(id, "amount_difference");
     if (p && p.credited! > p.received!) flag(id, "invalid_credit");
     const review = [...(issues.get(id) ?? [])];
-    const conflict = review.some(v => ["invalid_event", "conflicting_event_id", "identity_mismatch", "conflicting_paid_events", "shared_transaction", "invalid_credit"].includes(v));
+    const conflict = review.some(v => ["invalid_event", "conflicting_event_id", "identity_mismatch", "conflicting_paid_events", "shared_transaction", "shared_request", "invalid_credit"].includes(v));
     deposits.push({
       reference: reference(id), network: "BEP20",
       state: review.length ? "review_required" : p ? "paid_event_unverified" : "awaiting_payment",

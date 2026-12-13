@@ -31,6 +31,10 @@ describe("USDT inbox evidence", () => {
     expect(r.deposits[1].issues).toContain("shared_transaction");
     expect(r.deposits.every(d => d.received === null)).toBe(true);
   });
+  it("flags a reused request across deposits", () => {
+    const r = correlateUsdtNotifications([event("created"),event("created","two",{requestId:"request-one"})]);
+    expect(r.deposits.every(d => d.issues.includes("shared_request") && d.state === "review_required")).toBe(true);
+  });
   it("flags incomplete, invalid and unsupported records", () => {
     const r = correlateUsdtNotifications([event("paid","one",{confirmations:3}),event("created","bad",{network:"TRC20"}),event("created","bad2",{amountUsdt:"4e2"})], true);
     expect(r.invalidEvents).toBe(2);
