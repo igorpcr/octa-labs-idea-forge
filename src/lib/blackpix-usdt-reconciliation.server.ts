@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { BlackPixApiError, BlackPixCryptoReadError, getCryptoDeposit, type CryptoReadFailure } from "./blackpix-deposits.server";
 
 const kinds = { "crypto_deposit.created": "created", "crypto_deposit.paid": "paid", "crypto_deposit.expired": "expired", "crypto_deposit.failed": "failed" } as const;
-export type UsdtInboxRow = { received_at: string; event_payload: unknown };
+export type UsdtInboxRow = { id?: string; processed_at?: string | null; received_at: string; event_payload: unknown };
 type Snapshot = {
   eventId: string; depositId: string; requestId: string; kind: "created" | "paid" | "expired" | "failed";
   address: string | null; requested: bigint; received: bigint | null; credited: bigint | null;
@@ -214,4 +214,47 @@ export async function readUsdtReconciliation(): Promise<UsdtReconciliation> {
     if (!error && data) return await reconcileUsdtWithProvider(data.slice(0, 500), data.length > 500);
   } catch { /* Return sanitized failure without details or credentials. */ }
   return { state: "unavailable", eventCount: 0, duplicateEvents: 0, invalidEvents: 0, truncated: false, deposits: [] };
+}
+
+/** Only terminal, independently matched deposits without issues may close their
+ * inbox evidence. The timestamp is an audit of processing, not a ledger credit.
+ * Partial/invalid history cannot safely establish the absence of conflicts. */
+export function verifiedUsdtInboxIds(rows: UsdtInboxRow[], result: UsdtReconciliation): string[] {
+  if (result.state !== "checked" || result.truncated || result.invalidEvents !== 0) return [];
+  const eligible = new Set(result.deposits.filter(d =>
+    d.issues.length === 0 && d.provider?.status === "matched" && d.provider.httpStatus === 200 &&
+    ((d.state === "terminal_event_unverified" && ["expired", "failed"].includes(d.provider.depositStatus ?? "")) ||
+     (d.state === "paid_event_unverified" && d.provider.depositStatus === "paid"))
+  ).map(d => d.reference));
+  return [...new Set(rows.filter(row => {
+    const s = parse(row);
+    return row.processed_at === null && typeof row.id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id) &&
+      s !== null && eligible.has(reference(s.depositId));
+  }).map(row => row.id!))];
+}
+
+export type UsdtInboxRegistration = { state: "recorded" | "unavailable"; recordedCount: number; reconciliation: UsdtReconciliation | null };
+
+/** Explicit administrator action. Same signed rows are preserved; only their
+ * processed_at stamp changes. No balance, PIX order, payment or ledger writes. */
+export async function registerVerifiedUsdtInbox(): Promise<UsdtInboxRegistration> {
+  const unavailable: UsdtInboxRegistration = {state:"unavailable",recordedCount:0,reconciliation:null};
+  try {
+    const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");
+    const db = getBlackPixSupabaseAdmin();
+    const { data, error } = await db.from("blackpix_webhook_inbox")
+      .select("id,processed_at,received_at,event_payload").in("event_payload->>type", Object.keys(kinds))
+      .order("received_at", {ascending:false}).limit(501);
+    if (error || !data) return unavailable;
+    const rows = data.slice(0,500);
+    const reconciliation = await reconcileUsdtWithProvider(rows,data.length > 500);
+    const ids = verifiedUsdtInboxIds(rows,reconciliation);
+    if (!ids.length) return {state:"recorded",recordedCount:0,reconciliation};
+    const { data: updated, error: writeError } = await db.from("blackpix_webhook_inbox")
+      .update({ processed_at: new Date().toISOString() })
+      .in("id",ids).is("processed_at",null).select("id");
+    if (writeError || !updated) return unavailable;
+    return {state:"recorded",recordedCount:updated.length,reconciliation};
+  } catch { return unavailable; }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BlackPixApiError, BlackPixCryptoReadError } from "./blackpix-deposits.server";
-import { correlateUsdtNotifications, reconcileUsdtWithProvider, type UsdtInboxRow } from "./blackpix-usdt-reconciliation.server";
+import { correlateUsdtNotifications, reconcileUsdtWithProvider, verifiedUsdtInboxIds, type UsdtInboxRow } from "./blackpix-usdt-reconciliation.server";
 const at = "2026-01-01T12:00:00.000Z";
 function event(kind: "created" | "paid", id = "one", overrides: Record<string, unknown> = {}, eventId = kind + "-" + id): UsdtInboxRow {
   return { received_at: at, event_payload: { id: eventId, type: "crypto_deposit." + kind, createdAt: at, data: { cryptoDeposit: {
@@ -107,5 +107,32 @@ describe("USDT inbox evidence", () => {
     const r = correlateUsdtNotifications([event("created"),event("paid"),event("paid","one",{receivedUsdt:"10.00"})]);
     expect(r.deposits[0].issues).toEqual(expect.arrayContaining(["conflicting_event_id","conflicting_paid_events"]));
     expect(r.deposits[0].credited).toBeNull();
+  });
+});
+
+describe("verified USDT inbox processing (no financial credit)", () => {
+  const first = "00000000-0000-4000-8000-000000000001", second = "00000000-0000-4000-8000-000000000002",
+    third = "00000000-0000-4000-8000-000000000003", fourth = "00000000-0000-4000-8000-000000000004";
+  const created = {...event("created"), id:first, processed_at:null};
+  const expired: UsdtInboxRow = {id:second,processed_at:null,received_at:at,event_payload:{id:"expired-one",type:"crypto_deposit.expired",createdAt:at,data:{cryptoDeposit:{...providerData(created),status:"expired",address:null}}}};
+  const paidCreated = {...event("created","two"),id:third,processed_at:null};
+  const paid = {...event("paid","two"),id:fourth,processed_at:null};
+  const rows = [created,expired,paidCreated,paid];
+  const lookup = async (id:string) => ({deposit:providerData(id==="one"?expired:paid)});
+  it("closes only confirmed terminal events and preserves amount differences", async () => {
+    const result = await reconcileUsdtWithProvider(rows,false,lookup);
+    expect(verifiedUsdtInboxIds(rows,result)).toEqual([first,second]);
+    expect(verifiedUsdtInboxIds([{...created,processed_at:at},{...expired,processed_at:at},paidCreated,paid],result)).toEqual([]);
+    expect(result.deposits[1].issues).toContain("amount_difference");
+  });
+  it("never closes partial history, invalid events, provider failure or unconfirmed status", async () => {
+    const truncated = await reconcileUsdtWithProvider(rows,true,lookup);
+    expect(verifiedUsdtInboxIds(rows,truncated)).toEqual([]);
+    const unavailable = await reconcileUsdtWithProvider(rows,false,async()=>{throw new Error("network");});
+    expect(verifiedUsdtInboxIds(rows,unavailable)).toEqual([]);
+    const onlyCreated = await reconcileUsdtWithProvider([created],false,async()=>({deposit:providerData(created)}));
+    expect(verifiedUsdtInboxIds([created],onlyCreated)).toEqual([]);
+    const invalid = await reconcileUsdtWithProvider([...rows,{received_at:at,event_payload:{}}],false,lookup);
+    expect(verifiedUsdtInboxIds(rows,invalid)).toEqual([]);
   });
 });

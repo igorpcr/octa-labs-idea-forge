@@ -153,3 +153,15 @@ export const checkBlackPixUsdt = createServerFn({ method: "GET" })
       return readUsdtReconciliation();
     });
   });
+
+/** Explicit authenticated admin action; no user-supplied event IDs or statuses. */
+export const registerBlackPixUsdt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: role, error } = await context.supabase
+      .from("user_roles").select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
+    return withAdminAccess(checkedAdminRole({ data: role, error }), async () => {
+      const { registerVerifiedUsdtInbox } = await import("./blackpix-usdt-reconciliation.server");
+      return registerVerifiedUsdtInbox();
+    });
+  });

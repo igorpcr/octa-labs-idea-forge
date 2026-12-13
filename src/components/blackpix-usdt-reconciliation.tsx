@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
-import { checkBlackPixUsdt } from "@/lib/blackpix-diagnostics.functions";
+import { checkBlackPixUsdt, registerBlackPixUsdt } from "@/lib/blackpix-diagnostics.functions";
 import type { UsdtIssue, UsdtReconciliation, UsdtProviderCheck } from "@/lib/blackpix-usdt-reconciliation.server";
 
 const labels: Record<UsdtIssue, string> = {
@@ -24,18 +24,31 @@ const display = (value: string | null) => value === null ? "—" : value.replace
 
 export function BlackPixUsdtReconciliation() {
   const check = useServerFn(checkBlackPixUsdt);
+  const register = useServerFn(registerBlackPixUsdt);
   const [result, setResult] = useState<UsdtReconciliation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [registered, setRegistered] = useState<number | null>(null);
   async function refresh() {
-    setBusy(true); setError(false); setResult(null);
+    setBusy(true); setError(false); setResult(null); setRegistered(null);
     try { setResult(await check()); } catch { setError(true); } finally { setBusy(false); }
+  }
+  async function record() {
+    setBusy(true); setError(false); setRegistered(null);
+    try {
+      const response = await register();
+      if (response.state !== "recorded") setError(true);
+      else { setRegistered(response.recordedCount); setResult(response.reconciliation); }
+    } catch { setError(true); } finally { setBusy(false); }
   }
   return (
     <section className="mt-8 space-y-4 rounded-lg border border-border p-5" aria-labelledby="usdt-title">
       <h2 id="usdt-title" className="text-xl font-semibold">Conciliação de depósitos USDT</h2>
       <p className="text-sm text-muted-foreground">Consulta somente leitura: verifica os avisos autenticados contra a API BlackPix na rede BEP20. Até 12 depósitos por consulta. Nenhum saldo é creditado pelo aplicativo e nenhum pagamento é liberado.</p>
       <Button type="button" disabled={busy} onClick={() => void refresh()}>{busy ? "Consultando…" : "Consultar depósitos USDT"}</Button>
+      <p className="text-sm text-muted-foreground">Registrar avisos encerra somente o histórico de depósitos terminais conferidos pela API, sem divergências. Nenhum saldo é alterado; avisos em revisão permanecem pendentes.</p>
+      <Button type="button" variant="outline" disabled={busy || result?.state !== "checked"} onClick={() => void record()}>Registrar avisos verificados</Button>
+      {registered !== null && <p role="status">Avisos regularizados nesta operação: {registered}. Histórico preservado; nenhum saldo creditado.</p>}
       {(error || result?.state === "unavailable") && <p role="alert" className="text-destructive">Não foi possível consultar os avisos USDT.</p>}
       {result?.state === "checked" && <div className="space-y-4" aria-live="polite">
         <p className="text-sm">Avisos: {result.eventCount} · Repetições: {result.duplicateEvents} · Inválidos: {result.invalidEvents}</p>

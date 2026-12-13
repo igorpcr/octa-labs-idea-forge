@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   checkRuntime: vi.fn(),
   pixHomologation: vi.fn(),
   checkUsdt: vi.fn(),
+  registerUsdt: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -32,6 +33,7 @@ vi.mock("@/lib/blackpix-diagnostics.functions", () => ({
   listBlackPixReceipts: mocks.receipts,
   checkBlackPixRuntime: mocks.checkRuntime,
   checkBlackPixUsdt: mocks.checkUsdt,
+  registerBlackPixUsdt: mocks.registerUsdt,
 }));
 
 vi.mock("@/lib/blackpix-homologation.functions", () => ({ pixHomologation: mocks.pixHomologation }));
@@ -125,6 +127,8 @@ describe("Existing account flow events", () => {
     expect(mocks.pixHomologation).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", {name: "Consultar depósitos USDT"})).toBeNull();
     expect(mocks.checkUsdt).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", {name:"Registrar avisos verificados"})).toBeNull();
+    expect(mocks.registerUsdt).not.toHaveBeenCalled();
     expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
   });
   it("denies non-admin response from the server without fetching private receipts", async () => {
@@ -172,12 +176,17 @@ describe("Existing account flow events", () => {
   it("only starts the isolated payment on explicit administrative action and refreshes read-only", async () => {
     mocks.account.user = { id: "test-admin" };
     mocks.permission.mockResolvedValue({ isAdmin: true });
-    mocks.pixHomologation.mockResolvedValue({ state: "pending", orderId: "test-only", depositId: "test-deposit" });
+    mocks.pixHomologation.mockResolvedValueOnce({ state: "not_started" }).mockResolvedValue({ state: "pending", orderId: "test-only", depositId: "test-deposit" });
     await open("/_authenticated/admin/blackpix");
     const start = await screen.findByRole("button", { name: "Gerar PIX teste de R$ 1,00" });
     expect(mocks.pixHomologation).not.toHaveBeenCalled();
+    expect(start).toBeDisabled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar status" })));
+    expect(mocks.pixHomologation).toHaveBeenCalledExactlyOnceWith({ data: { start: false } });
+    expect(start).toBeEnabled();
     await act(async () => fireEvent.click(start));
-    expect(mocks.pixHomologation).toHaveBeenCalledExactlyOnceWith({ data: { start: true } });
+    expect(mocks.pixHomologation).toHaveBeenCalledTimes(2);
+    expect(mocks.pixHomologation).toHaveBeenLastCalledWith({ data: { start: true } });
     expect(start).toBeDisabled();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar status" })));
     expect(mocks.pixHomologation).toHaveBeenLastCalledWith({ data: { start: false } });
@@ -188,10 +197,19 @@ describe("Existing account flow events", () => {
     mocks.checkUsdt.mockResolvedValue({ state: "checked", eventCount: 2, duplicateEvents: 0, invalidEvents: 0, truncated: false, deposits: [] });
     await open("/_authenticated/admin/blackpix");
     const button = await screen.findByRole("button", { name: "Consultar depósitos USDT" });
+    const register = screen.getByRole("button", {name:"Registrar avisos verificados"});
     expect(mocks.checkUsdt).not.toHaveBeenCalled();
+    expect(mocks.registerUsdt).not.toHaveBeenCalled();
+    expect(register).toBeDisabled();
     await act(async () => fireEvent.click(button));
     expect(mocks.checkUsdt).toHaveBeenCalledOnce();
     expect(screen.getByText("Nenhum depósito BEP20 identificado.")).toBeTruthy();
+    expect(mocks.registerUsdt).not.toHaveBeenCalled();
+    expect(register).toBeEnabled();
+    mocks.registerUsdt.mockResolvedValue({state:"recorded",recordedCount:0,reconciliation:{state:"checked",eventCount:2,duplicateEvents:0,invalidEvents:0,truncated:false,deposits:[]}});
+    await act(async()=>fireEvent.click(register));
+    expect(mocks.registerUsdt).toHaveBeenCalledOnce();
+    expect(screen.getByText(/Avisos regularizados nesta operação: 0/)).toBeTruthy();
   });
   it("shows verified webhook history without identifiers or private content", async () => {
     mocks.account.user = { id: "test-admin" };
