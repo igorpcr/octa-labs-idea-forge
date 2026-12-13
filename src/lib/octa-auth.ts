@@ -1,5 +1,7 @@
-export function safeAuthDestination(value: unknown): "/" | "/admin/blackpix" {
-  return value === "/admin/blackpix" ? "/admin/blackpix" : "/";
+export type AuthDestination = "/" | "/admin/blackpix" | "/admin/checkout-homologacao";
+
+export function safeAuthDestination(value: unknown): AuthDestination {
+  return value === "/admin/blackpix" || value === "/admin/checkout-homologacao" ? value : "/";
 }
 
 export function signupNeedsConfirmation(session: unknown) {
