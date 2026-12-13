@@ -37,7 +37,11 @@ export async function receiveBlackPixNotification(request: Request, secret: stri
   }
   if (!isPing) {
     try { await deps.reconcile(); }
-    catch { console.error("[blackpix_webhook] reconciliation_unavailable"); }
+    catch {
+      console.error("[blackpix_webhook] reconciliation_unavailable");
+      // Keep the verified record; let the provider retry instead of silently losing work.
+      return json(503, { error: "reconciliation_unavailable" });
+    }
   }
   return json(200, { status: "received" });
 }

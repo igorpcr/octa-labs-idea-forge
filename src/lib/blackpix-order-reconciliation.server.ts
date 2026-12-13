@@ -12,9 +12,9 @@ type OrderRow = {
 };
 const validUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-export async function reconcileStoredPixOrder(orderId: string): Promise<{ outcome: Outcome }> {
+export async function reconcileStoredPixOrder(orderId: string, deps: { db?: ReturnType<typeof getBlackPixSupabaseAdmin>; reconcile?: typeof reconcilePixCharge } = {}): Promise<{ outcome: Outcome }> {
   if (!validUuid(orderId)) return { outcome: "not_found" };
-  const db = getBlackPixSupabaseAdmin();
+  const db = deps.db ?? getBlackPixSupabaseAdmin();
   const { data, error } = await db.from("octa_pix_orders")
     .select("id,status,amount_cents,deposit_id,provider_request_id")
     .eq("id", orderId).maybeSingle();
@@ -24,7 +24,7 @@ export async function reconcileStoredPixOrder(orderId: string): Promise<{ outcom
   if (row.status === "paid") return { outcome: "already_paid" };
   if (row.status !== "pending" || !row.deposit_id || !row.provider_request_id ||
       !Number.isSafeInteger(row.amount_cents) || row.amount_cents <= 0) return { outcome: "unavailable" };
-  const assessment = await reconcilePixCharge({
+  const assessment = await (deps.reconcile ?? reconcilePixCharge)({
     orderId: row.id, depositId: row.deposit_id,
     requestId: row.provider_request_id, amountCents: row.amount_cents,
   });
@@ -40,7 +40,16 @@ export async function reconcileStoredPixOrder(orderId: string): Promise<{ outcom
     console.error("[blackpix_reconcile] order_update_failed", { code: updateError.code });
     return { outcome: "unavailable" };
   }
-  return { outcome: updated === true ? "paid" : "unavailable" };
+  if (updated === true) return { outcome: "paid" };
+  // The conditional update can lose a race to another webhook/worker. Verify
+  // the original immutable identifiers before reporting an idempotent success.
+  const { data: current, error: rereadError } = await db.from("octa_pix_orders")
+    .select("id,status,amount_cents,deposit_id,provider_request_id")
+    .eq("id", row.id).maybeSingle();
+  if (!rereadError && current?.status === "paid" && current.id === row.id &&
+      current.amount_cents === row.amount_cents && current.deposit_id === row.deposit_id &&
+      current.provider_request_id === row.provider_request_id) return { outcome: "already_paid" };
+  return { outcome: "unavailable" };
 }
 
 /** Bound work per signed webhook. Reconciliation failures never fabricate a paid order. */
@@ -56,7 +65,7 @@ export async function reconcilePendingPixOrders(limit = 10): Promise<{ checked: 
     try {
       const result = await reconcileStoredPixOrder(order.id);
       if (result.outcome === "paid") paid++;
-      if (result.outcome === "unavailable") failed++;
+      if (!["paid", "already_paid", "pending"].includes(result.outcome)) failed++;
     } catch {
       failed++;
       console.error("[blackpix_reconcile] provider_query_failed");

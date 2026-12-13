@@ -25,9 +25,9 @@ describe("live webhook handler contract (mocked storage/provider)", () => {
     expect((await receiveBlackPixNotification(req(),secret,deps)).status).toBe(503);
     expect(deps.reconcile).not.toHaveBeenCalled();
   });
-  it("acknowledges stored event even when reconciliation fails", async () => {
+  it("preserves stored event and requests retry when reconciliation fails", async () => {
     const deps={store:vi.fn().mockResolvedValue(undefined),reconcile:vi.fn().mockRejectedValue(new Error("provider"))};
-    expect((await receiveBlackPixNotification(req(),secret,deps)).status).toBe(200);
+    expect((await receiveBlackPixNotification(req(),secret,deps)).status).toBe(503);
     expect(deps.store).toHaveBeenCalledBefore(deps.reconcile);
   });
   it("stores a verified ping as processed without financial reconciliation", async () => {

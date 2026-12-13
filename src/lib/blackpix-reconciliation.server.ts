@@ -21,8 +21,9 @@ export type Reconciliation =
 
 export function assessPixDeposit(charge: StoredPixCharge, raw: unknown): Reconciliation {
   const base = { orderId: charge.orderId, depositId: charge.depositId };
-  if (!raw || typeof raw !== "object") return { ...base, outcome: "invalid_provider_response" };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...base, outcome: "invalid_provider_response" };
   const result = raw as Record<string, unknown>;
+  if (result.success === false || result.error) return { ...base, outcome: "invalid_provider_response" };
   // GET response envelope has not been documented. Accept either the documented
   // creation-style envelope or the deposit object, but only after strict checks.
   const candidate = result['deposit'] && typeof result['deposit'] === "object" ? result['deposit'] : result;

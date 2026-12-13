@@ -136,6 +136,8 @@ export const checkBlackPixRuntime = createServerFn({ method: "POST" })
         // Deliberately do not return raw errors or database credentials.
       }
       const provider = await checkBlackPixConnection(depositId);
-      return { provider, databaseAvailable, inboxCount, pendingCount };
+      const orderAudit = depositId && databaseAvailable && provider.status === "verified"
+        ? await (await import("./blackpix-order-audit.server")).auditBlackPixOrder(depositId) : null;
+      return { provider, databaseAvailable, inboxCount, pendingCount, orderAudit };
     });
   });
