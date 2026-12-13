@@ -16,6 +16,8 @@ type SessionObserver = {
 export function observeAuthSession(auth: AuthSource, observer: SessionObserver, timeoutMs = 15000) {
   let active = true;
   let revision = 0;
+  let initialEventSeen = false;
+  let subsequentEventSeen = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const pending = new Set<ReturnType<typeof setTimeout>>();
   function defer(callback: () => void) {
@@ -25,8 +27,12 @@ export function observeAuthSession(auth: AuthSource, observer: SessionObserver, 
     }, 0);
     pending.add(timer);
   }
-  function accept(event: AuthChangeEvent, session: Session | null) {
-    if (!active || (event === "INITIAL_SESSION" && revision !== 0)) return;
+  function accept(event: AuthChangeEvent, session: Session | null, fallback = false) {
+    if (!active) return;
+    if (event === "INITIAL_SESSION") {
+      if (subsequentEventSeen || (!fallback && initialEventSeen)) return;
+      if (!fallback) initialEventSeen = true;
+    } else subsequentEventSeen = true;
     const eventRevision = ++revision;
     clearTimeout(timeout);
     try {
@@ -54,7 +60,7 @@ export function observeAuthSession(auth: AuthSource, observer: SessionObserver, 
       if (error) {
         clearTimeout(timeout);
         observer.onUnavailable();
-      } else accept("INITIAL_SESSION", data.session);
+      } else accept("INITIAL_SESSION", data.session, true);
     }).catch(() => {
       if (active && revision === 0) { clearTimeout(timeout); observer.onUnavailable(); }
     });
