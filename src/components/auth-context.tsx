@@ -7,8 +7,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { clearAndSignOut } from "@/lib/octa-auth";
 import { observeAuthSession } from "@/lib/octa-auth-session";
 import { Button } from "@/components/ui/button";
+import { clientAssurance } from "@/lib/admin-mfa";
 
-const AuthContext = createContext<{ user: User | null; loading: boolean; recovery: boolean; sessionIssue: boolean; clearRecovery: () => void; signOut: () => Promise<void> }>({ user: null, loading: true, recovery: false, sessionIssue: false, clearRecovery: () => {}, signOut: async () => {} });
+const AuthContext = createContext<{ user: User | null; loading: boolean; recovery: boolean; sessionIssue: boolean; assurance: "aal1" | "aal2" | null; clearRecovery: () => void; signOut: () => Promise<void> }>({ user: null, loading: true, recovery: false, sessionIssue: false, assurance: null, clearRecovery: () => {}, signOut: async () => {} });
 export const useAccount = () => useContext(AuthContext);
 
 // Read only the callback kind before the auth client removes the URL fragment.
@@ -21,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [recovery, setRecovery] = useState(false);
   const [sessionIssue, setSessionIssue] = useState(false);
+  const [assurance, setAssurance] = useState<"aal1" | "aal2" | null>(null);
   const router = useRouter();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -43,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (event === "INITIAL_SESSION") lastSignIn = account ? `${account.id}:${account.last_sign_in_at ?? ""}` : null;
           if (event === "SIGNED_OUT") lastSignIn = null;
           setUser(previous => event === "TOKEN_REFRESHED" && previous?.id === nextId ? previous : account);
+          setAssurance(clientAssurance(session?.access_token));
           setSessionIssue(false);
           setLoading(false);
           if (event === "PASSWORD_RECOVERY") setRecovery(true);
@@ -85,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await clearAndSignOut(queryClient, () => supabase.auth.signOut(), () => navigate({ to: "/auth", replace: true }));
   };
-  return <AuthContext.Provider value={{ user, loading, recovery, sessionIssue, clearRecovery: () => setRecovery(false), signOut }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, recovery, sessionIssue, assurance, clearRecovery: () => setRecovery(false), signOut }}>{children}</AuthContext.Provider>;
 }
 
 export function AccountActions({ mobile = false }: { mobile?: boolean }) {
