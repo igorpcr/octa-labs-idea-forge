@@ -119,20 +119,18 @@ export const checkBlackPixRuntime = createServerFn({ method: "POST" })
       let inboxCount: number | null = null;
       let pendingCount: number | null = null;
       let databaseAvailable = false;
-      let depositId = data.depositId || undefined;
+      const depositId = data.depositId || undefined;
       try {
         const db = getBlackPixSupabaseAdmin();
         const [inbox, pending, orders] = await Promise.all([
           db.from("blackpix_webhook_inbox").select("id", { count: "exact", head: true }),
           db.from("blackpix_webhook_inbox").select("id", { count: "exact", head: true }).is("processed_at", null),
-          db.from("octa_pix_orders").select("deposit_id").not("deposit_id", "is", null).order("created_at", { ascending: false }).limit(1),
+          db.from("octa_pix_orders").select("id", { count: "exact", head: true }),
         ]);
         if (!inbox.error && !pending.error && !orders.error) {
           databaseAvailable = true;
           inboxCount = inbox.count;
           pendingCount = pending.count;
-          const id = orders.data?.[0]?.deposit_id;
-          if (!depositId && typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)) depositId = id;
         }
       } catch {
         // Deliberately do not return raw errors or database credentials.
