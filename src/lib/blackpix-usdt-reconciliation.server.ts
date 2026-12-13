@@ -102,7 +102,7 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
     const s = parse(row);
     if (!s) {
       invalidEvents++;
-      const id = object(object(object(row.event_payload)?.data)?.cryptoDeposit)?.id;
+      const id = object(object(object(row.event_payload)?.["data"])?.["cryptoDeposit"])?.["id"];
       if (identifier(id)) flag(id, "invalid_event");
       continue;
     }
@@ -133,6 +133,8 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
     const p = paid.sort((a,b) => b.confirmations - a.confirmations)[0];
     const terminal = group.filter(s => s.kind === "expired" || s.kind === "failed");
     const s = p ?? terminal[0] ?? created[0];
+    // Every group contains a parsed event; guard the indexed lookup for strict typing.
+    if (!s) continue;
     if (terminal.length && (paid.length || new Set(terminal.map(v=>v.kind)).size > 1)) flag(id, "conflicting_terminal_events");
     if (group.some(v => identity(v) !== identity(s)) || new Set(group.map(v => v.address).filter(Boolean)).size > 1) flag(id, "identity_mismatch");
     if (p && paid.some(v => settlement(v) !== settlement(p))) flag(id, "conflicting_paid_events");
