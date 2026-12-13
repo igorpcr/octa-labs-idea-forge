@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearAndSignOut, safeAuthDestination, signupNeedsConfirmation } from "./octa-auth";
+import { authFailureMessage, clearAndSignOut, confirmPersistedSession, safeAuthDestination, signupNeedsConfirmation } from "./octa-auth";
 
 describe("Account access", () => {
   it("does not treat an unconfirmed signup as signed in", () => {
@@ -10,6 +10,19 @@ describe("Account access", () => {
     expect(safeAuthDestination("https://example.com")).toBe("/");
     expect(safeAuthDestination("//example.com")).toBe("/");
     expect(safeAuthDestination("/admin/blackpix")).toBe("/admin/blackpix");
+  });
+  it("distinguishes rejected credentials from technical session failures", () => {
+    expect(authFailureMessage({ code: "invalid_credentials" }, "login")).toMatch(/incorretos/);
+    expect(authFailureMessage({ name: "SecurityError" }, "login")).toMatch(/salvar a sessão/);
+    expect(authFailureMessage(new Error("private data"), "login")).toMatch(/falha técnica/);
+    expect(authFailureMessage({ code: "same_password" }, "recovery")).toMatch(/diferente/);
+  });
+  it("requires a readable session for the authenticated user before redirect", async () => {
+    const read = async (id: string | null, error: unknown = null) => ({ data: { session: id ? { user: { id } } : null }, error });
+    expect(await confirmPersistedSession(() => read("admin"), "admin")).toBe(true);
+    expect(await confirmPersistedSession(() => read("other"), "admin")).toBe(false);
+    expect(await confirmPersistedSession(() => read(null), "admin")).toBe(false);
+    expect(await confirmPersistedSession(() => read("admin", new Error()), "admin")).toBe(false);
   });
   it("stops queries and removes protected cache before signout and replaces navigation", async () => {
     const calls: string[] = [];
