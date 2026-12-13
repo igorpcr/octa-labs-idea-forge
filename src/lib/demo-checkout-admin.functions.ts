@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { checkedAdminRole } from "./blackpix-access";
+import { checkedAdminAuthorization } from "./blackpix-access";
 
 export const executeAdminDemoCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -9,7 +9,7 @@ export const executeAdminDemoCheckout = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { data: role, error } = await context.supabase.from("user_roles")
       .select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
-    if (!checkedAdminRole({ data: role, error })) return { status: 403, error: "Acesso restrito a administradores." };
+    if (!checkedAdminAuthorization({ data: role, error }, context.claims)) return { status: 403, error: "Acesso restrito a administradores." };
     // Use server-only external DB credentials after the local JWT/RLS role check.
     // Never forward the Lovable Cloud user JWT to a different Supabase tenant.
     const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");
