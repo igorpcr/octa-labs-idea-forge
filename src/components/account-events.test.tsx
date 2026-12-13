@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   permission: vi.fn(),
   receipts: vi.fn(),
   checkRuntime: vi.fn(),
+  pixHomologation: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -30,6 +31,8 @@ vi.mock("@/lib/blackpix-diagnostics.functions", () => ({
   listBlackPixReceipts: mocks.receipts,
   checkBlackPixRuntime: mocks.checkRuntime,
 }));
+
+vi.mock("@/lib/blackpix-homologation.functions", () => ({ pixHomologation: mocks.pixHomologation }));
 
 async function open(path: string) {
   if (path === "/auth") await import("../routes/auth");
@@ -116,6 +119,8 @@ describe("Existing account flow events", () => {
     expect(screen.queryByRole("button", { name: "Analisar aviso" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Verificar conexão" })).toBeNull();
     expect(mocks.checkRuntime).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Gerar PIX teste de R$ 1,00" })).toBeNull();
+    expect(mocks.pixHomologation).not.toHaveBeenCalled();
     expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
   });
   it("denies non-admin response from the server without fetching private receipts", async () => {
@@ -159,6 +164,19 @@ describe("Existing account flow events", () => {
     await act(async()=>{fireEvent.change(screen.getByLabelText("ID de depósito existente (opcional)"),{target:{value:"existing-test-deposit"}});fireEvent.click(button);});
     expect(mocks.checkRuntime).toHaveBeenCalledExactlyOnceWith({data:{depositId:"existing-test-deposit"}});
     expect(await screen.findByText(/Consulta autenticada confirmada/)).toBeTruthy();
+  });
+  it("only starts the isolated payment on explicit administrative action and refreshes read-only", async () => {
+    mocks.account.user = { id: "test-admin" };
+    mocks.permission.mockResolvedValue({ isAdmin: true });
+    mocks.pixHomologation.mockResolvedValue({ state: "pending", orderId: "test-only", depositId: "test-deposit" });
+    await open("/_authenticated/admin/blackpix");
+    const start = await screen.findByRole("button", { name: "Gerar PIX teste de R$ 1,00" });
+    expect(mocks.pixHomologation).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(start));
+    expect(mocks.pixHomologation).toHaveBeenCalledExactlyOnceWith({ data: { start: true } });
+    expect(start).toBeDisabled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar status" })));
+    expect(mocks.pixHomologation).toHaveBeenLastCalledWith({ data: { start: false } });
   });
   it("shows verified webhook history without identifiers or private content", async () => {
     mocks.account.user = { id: "test-admin" };
