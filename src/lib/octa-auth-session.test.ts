@@ -57,6 +57,20 @@ describe("OCTA session lifecycle", () => {
     expect(o.onUnavailable).not.toHaveBeenCalled();
     stop();
   });
+  it("accepts the official initial session after a fallback read, but not after a newer login", async () => {
+    vi.useFakeTimers();
+    const s = source(), o = observer();
+    const stop = observeAuthSession(s.auth, o);
+    s.finish({ data: { session: null }, error: null });
+    await vi.runAllTimersAsync();
+    s.emit("INITIAL_SESSION", session("restored"));
+    s.emit("SIGNED_IN", session("current"));
+    s.emit("INITIAL_SESSION", null);
+    expect(o.onState.mock.calls.map(([event, value]) => [event, value?.user.id])).toEqual([
+      ["INITIAL_SESSION", undefined], ["INITIAL_SESSION", "restored"], ["SIGNED_IN", "current"],
+    ]);
+    stop();
+  });
   it("keeps recovery state and does not propagate analytics/navigation errors into auth", async () => {
     vi.useFakeTimers();
     const s = source(), o = observer();
