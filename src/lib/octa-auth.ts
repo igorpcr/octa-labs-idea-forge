@@ -39,3 +39,41 @@ export function authFailureMessage(failure: unknown, mode: "login" | "signup" | 
   if (mode === "login") return "Não foi possível concluir o login devido a uma falha técnica. Tente novamente.";
   return "Não foi possível concluir. Confira os dados e tente novamente mais tarde.";
 }
+
+type ProtectedUserResult =
+  | { state: "verified"; userId: string }
+  | { state: "signed_out" }
+  | { state: "unavailable" };
+
+/** A network-verified user is required. A technical failure is not a logout. */
+export async function verifyProtectedUser(
+  read: () => Promise<{ data: { user: { id: string } | null }; error: unknown }>,
+): Promise<ProtectedUserResult> {
+  try {
+    const { data, error } = await read();
+    if (error) {
+      const details = typeof error === "object" && error !== null ? error as { name?: unknown; code?: unknown } : {};
+      const rejected = details.name === "AuthSessionMissingError" ||
+        ["session_not_found", "session_expired", "bad_jwt", "refresh_token_not_found", "refresh_token_already_used", "user_not_found"].includes(String(details.code));
+      return { state: rejected ? "signed_out" : "unavailable" };
+    }
+    return data.user?.id ? { state: "verified", userId: data.user.id } : { state: "signed_out" };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+/** Never mount protected content for a different, unverified or recovering account. */
+export function protectedSessionState(input: {
+  userId: string | null;
+  verifiedUserId: string;
+  loading: boolean;
+  sessionIssue: boolean;
+  recovery: boolean;
+}): "loading" | "signed_out" | "unavailable" | "recovery" | "verified" {
+  if (input.loading) return "loading";
+  if (input.sessionIssue) return "unavailable";
+  if (!input.userId) return "signed_out";
+  if (input.recovery) return "recovery";
+  return input.userId === input.verifiedUserId ? "verified" : "loading";
+}

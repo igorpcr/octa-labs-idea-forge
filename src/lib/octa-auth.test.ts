@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authFailureMessage, clearAndSignOut, confirmPersistedSession, safeAuthDestination, signupNeedsConfirmation } from "./octa-auth";
+import { authFailureMessage, clearAndSignOut, confirmPersistedSession, safeAuthDestination, signupNeedsConfirmation, protectedSessionState, verifyProtectedUser } from "./octa-auth";
 
 describe("Account access", () => {
   it("does not treat an unconfirmed signup as signed in", () => {
@@ -28,5 +28,27 @@ describe("Account access", () => {
     const calls: string[] = [];
     await clearAndSignOut({ cancelQueries: async () => { calls.push("cancel"); }, clear: () => { calls.push("clear"); } }, async () => { calls.push("signout"); return { error: null }; }, async () => { calls.push("replace"); });
     expect(calls).toEqual(["cancel", "clear", "signout", "replace"]);
+  });
+});
+describe("Protected session boundary", () => {
+  it("allows only a verified user and treats missing sessions as signed out", async () => {
+    expect(await verifyProtectedUser(async () => ({ data: { user: { id: "verified" } }, error: null }))).toEqual({ state: "verified", userId: "verified" });
+    expect(await verifyProtectedUser(async () => ({ data: { user: null }, error: null }))).toEqual({ state: "signed_out" });
+    expect(await verifyProtectedUser(async () => ({ data: { user: null }, error: { name: "AuthSessionMissingError" } }))).toEqual({ state: "signed_out" });
+    expect(await verifyProtectedUser(async () => ({ data: { user: null }, error: { code: "session_expired" } }))).toEqual({ state: "signed_out" });
+  });
+  it("fails closed on technical errors even with a user in the response", async () => {
+    expect(await verifyProtectedUser(async () => ({ data: { user: { id: "other" } }, error: new Error("network") }))).toEqual({ state: "unavailable" });
+    expect(await verifyProtectedUser(async () => { throw new Error("configuration"); })).toEqual({ state: "unavailable" });
+  });
+  it("immediately hides protected content during sign-out, account switches and recovery", () => {
+    const input = { userId: "admin", verifiedUserId: "admin", loading: false, recovery: false, sessionIssue: false };
+    expect(protectedSessionState(input)).toBe("verified");
+    expect(protectedSessionState({ ...input, userId: null })).toBe("signed_out");
+    expect(protectedSessionState({ ...input, loading: true })).toBe("loading");
+    expect(protectedSessionState({ ...input, userId: "other" })).toBe("loading");
+    expect(protectedSessionState({ ...input, recovery: true })).toBe("recovery");
+    expect(protectedSessionState({ ...input, sessionIssue: true })).toBe("unavailable");
+    expect(protectedSessionState({ ...input, userId: "other", verifiedUserId: "other" })).toBe("verified");
   });
 });

@@ -36,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Remove any cached private data immediately when an account changes.
           // This is synchronous and never calls Supabase Auth.
           if ((accountId && accountId !== nextId) || event === "SIGNED_OUT") queryClient.clear();
+          const accountChanged = accountId !== nextId;
           accountId = nextId;
           // Update de-duplication state even when rapid auth transitions supersede
           // deferred navigation/analytics effects.
@@ -45,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSessionIssue(false);
           setLoading(false);
           if (event === "PASSWORD_RECOVERY") setRecovery(true);
-          if (event === "SIGNED_OUT" || !account) setRecovery(false);
+          else if (event === "SIGNED_OUT" || !account || accountChanged) setRecovery(false);
         },
         async onEffects(event, session) {
           const account = session?.user;
