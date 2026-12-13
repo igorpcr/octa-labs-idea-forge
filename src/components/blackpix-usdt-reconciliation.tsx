@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { checkBlackPixUsdt } from "@/lib/blackpix-diagnostics.functions";
-import type { UsdtIssue, UsdtReconciliation } from "@/lib/blackpix-usdt-reconciliation.server";
+import type { UsdtIssue, UsdtReconciliation, UsdtProviderCheck } from "@/lib/blackpix-usdt-reconciliation.server";
 
 const labels: Record<UsdtIssue, string> = {
   invalid_event: "Aviso com dados inválidos", conflicting_event_id: "ID de aviso conflitante",
@@ -10,6 +10,15 @@ const labels: Record<UsdtIssue, string> = {
   shared_transaction: "Transação associada a mais de um depósito", shared_request: "Solicitação associada a mais de um depósito", missing_creation: "Aviso de criação não encontrado",
   missing_confirmations: "Confirmações de rede insuficientes", amount_difference: "Valor recebido diferente do solicitado",
   invalid_credit: "Valor líquido informado superior ao recebido",
+};
+const failureLabels: Record<NonNullable<UsdtProviderCheck["reason"]>, string> = {
+  invalid_id: "Identificador do depósito inválido",
+  configuration: "Credencial não configurada no servidor",
+  timeout: "Tempo limite da consulta excedido",
+  transport: "Falha de comunicação com o provedor",
+  redirect: "Redirecionamento bloqueado para proteger a credencial",
+  invalid_response: "Resposta do provedor não é um JSON válido",
+  unknown: "Falha inesperada durante a consulta",
 };
 const display = (value: string | null) => value === null ? "—" : value.replace(".", ",") + " USDT";
 
@@ -40,7 +49,7 @@ export function BlackPixUsdtReconciliation() {
             matched: "Dados conferidos com o provedor", mismatch: "Divergência ou aviso ausente",
             unavailable: "Consulta indisponível", rejected: "Chave rejeitada", not_found: "Depósito não encontrado",
             not_checked: "Consulta não realizada",
-          })[d.provider.status]}{d.provider.httpStatus !== null ? " (HTTP " + d.provider.httpStatus + ")" : ""}{d.provider.depositStatus ? " · Status BlackPix: " + ({
+          })[d.provider.status]}{d.provider.reason ? " — " + failureLabels[d.provider.reason] : ""}{d.provider.httpStatus !== null ? " (HTTP " + d.provider.httpStatus + ")" : ""}{d.provider.depositStatus ? " · Status BlackPix: " + ({
             pending: "Pendente", confirming: "Confirmando", paid: "Creditado pelo provedor",
             expired: "Expirado", failed: "Falha", review: "Em revisão", processing: "Processando",
           })[d.provider.depositStatus] : ""}</p>}
