@@ -15,7 +15,7 @@ export function MobileNavigation({ children }: { children: (close: () => void) =
     return () => desktop.removeEventListener("change", onResize);
   }, [open]);
   function closeOnLink(event: MouseEvent<HTMLElement>) {
-    if (!event.defaultPrevented && event.target instanceof Element && event.target.closest("a[href]")) close();
+    if (event.target instanceof Element && event.target.closest("a[href]")) close();
   }
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
