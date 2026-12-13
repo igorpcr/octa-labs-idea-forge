@@ -37,6 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // This is synchronous and never calls Supabase Auth.
           if ((accountId && accountId !== nextId) || event === "SIGNED_OUT") queryClient.clear();
           accountId = nextId;
+          // Update de-duplication state even when rapid auth transitions supersede
+          // deferred navigation/analytics effects.
+          if (event === "INITIAL_SESSION") lastSignIn = account ? `${account.id}:${account.last_sign_in_at ?? ""}` : null;
+          if (event === "SIGNED_OUT") lastSignIn = null;
           setUser(previous => event === "TOKEN_REFRESHED" && previous?.id === nextId ? previous : account);
           setSessionIssue(false);
           setLoading(false);
@@ -57,8 +61,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               lastSignIn = signIn;
               if (!confirmingEmail) window.__lovableEvents?.track?.("project.login_completed");
             }
-            if (event === "INITIAL_SESSION") lastSignIn = signIn;
-            if (event === "SIGNED_OUT") lastSignIn = null;
           } catch {
             // Non-essential tracking can fail in a preview or a restricted browser.
           }
