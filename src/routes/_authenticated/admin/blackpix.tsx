@@ -182,7 +182,7 @@ function BlackPixDiagnostics() {
         {access === "admin" && (
           <section className="mt-8 space-y-4 rounded-lg border border-border p-5">
             <h2 className="text-xl font-semibold">Validação da conexão API</h2>
-            <p className="text-sm text-muted-foreground">Consulta somente leitura. Não cria cobranças nem altera pagamentos. Informe um ID de depósito já existente da sua conta, ou deixe em branco para usar um depósito registrado no sistema, se houver.</p>
+            <p className="text-sm text-muted-foreground">Consulta somente leitura. Não cria cobranças nem altera pagamentos. Deixe o ID em branco para verificar a autenticação da conta, mesmo sem depósitos. Informe um ID existente apenas para consultar esse depósito.</p>
             <label htmlFor="existing-deposit" className="block text-sm font-medium">ID de depósito existente (opcional)</label>
             <input id="existing-deposit" value={depositId} maxLength={128} pattern="[A-Za-z0-9_-]*" onChange={e=>setDepositId(e.target.value)} className="h-11 w-full rounded-md border border-input bg-background px-3" autoComplete="off" />
             <Button type="button" disabled={connectionBusy || !/^[A-Za-z0-9_-]{0,128}$/.test(depositId.trim())} onClick={()=>void validateConnection()}>
@@ -192,7 +192,6 @@ function BlackPixDiagnostics() {
             {connection && <div role="status" className="space-y-1 text-sm">
               <p>API: {({
                 missing_key:"Chave não cadastrada", invalid_key:"Formato de chave inválido",
-                not_tested:"Chave configurada; falta um depósito existente para provar a autenticação",
                 verified:"Consulta autenticada confirmada", rejected:"Credencial rejeitada",
                 not_found:"Depósito não encontrado; autenticação não comprovada",
                 provider_error:"Resposta inesperada do provedor", unavailable:"Consulta indisponível",
