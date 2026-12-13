@@ -18,6 +18,7 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { askOctaSupport } from "@/lib/octa-support.functions";
 import { supportSources } from "@/lib/octa-support";
 import { useAccount } from "@/components/auth-context";
+import { SessionScope } from "@/components/session-scope";
 import { Link } from "@tanstack/react-router";
 import { octaContact } from "@/lib/octa-contact";
 
@@ -28,6 +29,12 @@ type ChatMessage = {
   sources?: string[];
 };
 export function SupportChat() {
+  const { user, loading, sessionIssue, recovery } = useAccount();
+  const activeUser = !loading && !sessionIssue && !recovery ? user : null;
+  return <SessionScope accountId={activeUser?.id ?? null}><SupportChatSession signedIn={Boolean(activeUser)} /></SessionScope>;
+}
+
+function SupportChatSession({ signedIn }: { signedIn: boolean }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -36,12 +43,11 @@ export function SupportChat() {
   const [copied, setCopied] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const request = useServerFn(askOctaSupport);
-  const { user } = useAccount();
   useEffect(() => {
     if (open && !busy) field.current?.focus();
   }, [open, busy]);
   async function send(text: string) {
-    if (busy || !text.trim() || !user) return;
+    if (busy || !text.trim() || !signedIn) return;
     const next: ChatMessage[] = [
       ...messages,
       { role: "user", parts: [{ type: "text", text: text.trim() }] },
@@ -154,12 +160,14 @@ export function SupportChat() {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant="outline"
+                      disabled={!signedIn || busy}
                       onClick={() => void send("Vocês enviam para o Brasil?")}
                     >
                       Envios no Brasil
                     </Button>
                     <Button
                       variant="outline"
+                      disabled={!signedIn || busy}
                       onClick={() => void send("Quero falar com um atendente")}
                     >
                       Falar com a equipe
@@ -232,7 +240,7 @@ export function SupportChat() {
             </div>
           )}
           <div className="shrink-0 border-t border-border p-3">
-            {!user ? (
+            {!signedIn ? (
               <p className="w-full text-center text-sm text-muted-foreground">
                 <Link to="/auth" className="text-primary underline" onClick={() => setOpen(false)}>Entre na sua conta</Link> para usar o assistente, ou fale com a equipe pelo WhatsApp.
               </p>

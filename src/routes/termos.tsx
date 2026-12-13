@@ -25,10 +25,9 @@ function TermsPage() {
   return (
     <OctaInfoPage eyebrow="Condições de uso" title="Termos de uso" intro="Estas condições descrevem o funcionamento atual do site OCTA Labs e os cuidados necessários ao usar seus recursos.">
       <div className="max-w-3xl divide-y divide-border">
-        {sections.map(({ title, text }, index) => (
+        {sections.map(({ title, text }) => (
           <section key={title} className="py-7">
-            <p className="font-mono text-xs text-highlight">0{index + 1}</p>
-            <h2 className="mt-2 text-2xl font-semibold">{title}</h2>
+            <h2 className="text-2xl font-semibold">{title}</h2>
             <p className="mt-3 leading-relaxed text-muted-foreground">{text}</p>
           </section>
         ))}
