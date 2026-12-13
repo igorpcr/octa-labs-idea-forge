@@ -50,13 +50,13 @@ function depositResponse(value: unknown): PixDepositResponse {
   ) throw new Error("Invalid BlackPix deposit");
   return data as PixDepositResponse;
 }
-async function requestBlackPix(path: string, init: RequestInit = {}, fetcher: typeof fetch = fetch): Promise<unknown> {
+async function requestBlackPix(path: string, init: RequestInit = {}, fetcher: typeof fetch = fetch, expectedStatus?: number): Promise<unknown> {
   const response = await fetcher(`${BASE_URL}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${apiKey()}`, ...(init.headers as Record<string, string> | undefined) },
     signal: init.signal ?? AbortSignal.timeout(15000),
   });
-  if (!response.ok) throw new BlackPixApiError(response.status);
+  if (!response.ok || (expectedStatus !== undefined && response.status !== expectedStatus)) throw new BlackPixApiError(response.status);
   return response.json();
 }
 /**
@@ -81,5 +81,10 @@ export async function createPixDeposit(
 }
 export async function getPixDeposit(id: string, fetcher: typeof fetch = fetch): Promise<unknown> {
   if (!id.trim() || id.includes("/") || id.includes("?") || id.includes("#")) throw new Error("Invalid deposit id");
-  return requestBlackPix(`/deposits/${encodeURIComponent(id)}`, {}, fetcher);
+  return requestBlackPix(`/deposits/${encodeURIComponent(id)}`, { method: "GET" }, fetcher, 200);
+}
+
+/** Authenticated read-only account endpoint documented by BlackPix. Never return its data to clients. */
+export async function getBlackPixAccount(fetcher: typeof fetch = fetch): Promise<unknown> {
+  return requestBlackPix("/account", { method: "GET" }, fetcher, 200);
 }
