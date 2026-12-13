@@ -61,9 +61,9 @@ async function inspect(row: Row, deps: Dependencies, raw?: unknown): Promise<Cha
   if (assessment.outcome !== "pending") return { state: "unavailable", ...ids };
   if (assessment.providerStatus !== "pending") return { state: "closed", ...ids };
   const envelope = result as Record<string, unknown>;
-  const deposit = (envelope.deposit && typeof envelope.deposit === "object" ? envelope.deposit : envelope) as Record<string, unknown>;
-  const code = deposit.pixCopyPasteCode;
-  const expiresAt = deposit.expiresAt;
+  const deposit = (envelope["deposit"] && typeof envelope["deposit"] === "object" ? envelope["deposit"] : envelope) as Record<string, unknown>;
+  const code = deposit["pixCopyPasteCode"];
+  const expiresAt = deposit["expiresAt"];
   const check = validatePixCopyPasteCode(code, AMOUNT);
   if (typeof code !== "string" || (check !== "valid_amount_embedded" && check !== "valid_dynamic_amount_external") ||
       typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {

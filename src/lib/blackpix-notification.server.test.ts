@@ -35,7 +35,7 @@ describe("live webhook handler contract (mocked storage/provider)", () => {
     const deps = { store: vi.fn().mockResolvedValue(undefined), reconcile: vi.fn() };
     expect((await receiveBlackPixNotification(req(body), secret, deps)).status).toBe(200);
     expect(deps.store).toHaveBeenCalledWith(expect.any(String), JSON.parse(body), expect.any(String));
-    expect(Number.isFinite(Date.parse(deps.store.mock.calls[0][2]))).toBe(true);
+    expect(Number.isFinite(Date.parse(deps.store.mock.calls[0]?.[2] ?? ""))).toBe(true);
     expect(deps.reconcile).not.toHaveBeenCalled();
   });
   it("still fails closed for invalid ping signatures and unavailable storage", async () => {
@@ -59,6 +59,6 @@ describe("live webhook handler contract (mocked storage/provider)", () => {
     const deps={store:vi.fn().mockResolvedValue(undefined),reconcile:vi.fn()};
     expect((await receiveBlackPixNotification(first,secret,deps)).status).toBe(200);
     expect((await receiveBlackPixNotification(second,secret,deps)).status).toBe(200);
-    expect(deps.store.mock.calls[0][0]).toBe(deps.store.mock.calls[1][0]);
+    expect(deps.store.mock.calls[0]?.[0]).toBe(deps.store.mock.calls[1]?.[0]);
   });
 });

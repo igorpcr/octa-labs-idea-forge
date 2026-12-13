@@ -17,6 +17,7 @@ const scale = BigInt(1000000);
 function amount(x: unknown) {
   if (typeof x !== "string" || !/^\d{1,12}(\.\d{1,6})?$/.test(x)) return null;
   const [whole, fraction = ""] = x.split(".");
+  if (whole === undefined) return null;
   return BigInt(whole) * scale + BigInt(fraction.padEnd(6, "0"));
 }
 function format(x: bigint | null): string | null {
@@ -27,26 +28,38 @@ function format(x: bigint | null): string | null {
 }
 function parse(row: UsdtInboxRow): Snapshot | null {
   const event = object(row.event_payload);
-  const d = object(object(event?.data)?.cryptoDeposit);
-  if (!event || !d || !identifier(event.id) || !identifier(d.id) || !identifier(d.requestId)) return null;
-  const kind = typeof event.type === "string" && Object.hasOwn(kinds, event.type) ? kinds[event.type as keyof typeof kinds] : null;
-  if (!kind || d.asset !== "USDT" || d.network !== "BEP20" || !date(event.createdAt) ||
-      !date(d.createdAt) || !(typeof d.address === "string" && /^0x[0-9a-f]{40}$/i.test(d.address) || kind !== "created" && d.address === null) ||
-      typeof d.feePercent !== "number" || !Number.isFinite(d.feePercent) || d.feePercent < 0 || d.feePercent > 100 ||
-      !count(d.confirmations) || !count(d.requiredConfirmations) || d.requiredConfirmations === 0) return null;
-  const requested = amount(d.amountUsdt);
+  const d = object(object(event?.["data"])?.["cryptoDeposit"]);
+  const eventId = event?.["id"];
+  const depositId = d?.["id"];
+  const requestId = d?.["requestId"];
+  if (!event || !d || !identifier(eventId) || !identifier(depositId) || !identifier(requestId)) return null;
+  const eventType = event["type"];
+  const kind = typeof eventType === "string" && Object.hasOwn(kinds, eventType) ? kinds[eventType as keyof typeof kinds] : null;
+  const createdAt = d["createdAt"];
+  const address = d["address"];
+  const feePercent = d["feePercent"];
+  const confirmations = d["confirmations"];
+  const requiredConfirmations = d["requiredConfirmations"];
+  if (!kind || d["asset"] !== "USDT" || d["network"] !== "BEP20" || !date(event["createdAt"]) ||
+      !date(createdAt) || !(typeof address === "string" && /^0x[0-9a-f]{40}$/i.test(address) || kind !== "created" && address === null) ||
+      typeof feePercent !== "number" || !Number.isFinite(feePercent) || feePercent < 0 || feePercent > 100 ||
+      !count(confirmations) || !count(requiredConfirmations) || requiredConfirmations === 0) return null;
+  const requested = amount(d["amountUsdt"]);
   if (requested === null || requested <= BigInt(0)) return null;
-  const received = amount(d.receivedUsdt), credited = amount(d.creditedUsdt);
-  if (kind === "created" && (d.status !== "pending" || d.receivedUsdt !== null || d.creditedUsdt !== null)) return null;
-  if ((kind === "expired" || kind === "failed") && d.status !== kind) return null;
-  if (kind === "paid" && (d.status !== "paid" || received === null || received <= BigInt(0) ||
-      credited === null || credited < BigInt(0) || typeof d.txHash !== "string" ||
-      !/^0x[0-9a-f]{64}$/i.test(d.txHash) || !date(d.paidAt))) return null;
+  const received = amount(d["receivedUsdt"]), credited = amount(d["creditedUsdt"]);
+  const status = d["status"];
+  const txHash = d["txHash"];
+  const paidAt = d["paidAt"];
+  if (kind === "created" && (status !== "pending" || d["receivedUsdt"] !== null || d["creditedUsdt"] !== null)) return null;
+  if ((kind === "expired" || kind === "failed") && status !== kind) return null;
+  if (kind === "paid" && (status !== "paid" || received === null || received <= BigInt(0) ||
+      credited === null || credited < BigInt(0) || typeof txHash !== "string" ||
+      !/^0x[0-9a-f]{64}$/i.test(txHash) || !date(paidAt))) return null;
   return {
-    eventId: event.id, depositId: d.id, requestId: d.requestId, kind, address: typeof d.address === "string" ? d.address.toLowerCase() : null,
-    requested, received, credited, fee: d.feePercent, confirmations: d.confirmations, required: d.requiredConfirmations,
-    tx: kind === "paid" ? (d.txHash as string).toLowerCase() : null,
-    paidAt: kind === "paid" ? new Date(d.paidAt as string).toISOString() : null,
+    eventId, depositId, requestId, kind, address: typeof address === "string" ? address.toLowerCase() : null,
+    requested, received, credited, fee: feePercent, confirmations, required: requiredConfirmations,
+    tx: kind === "paid" ? (txHash as string).toLowerCase() : null,
+    paidAt: kind === "paid" ? new Date(paidAt as string).toISOString() : null,
   };
 }
 const identity = (s: Snapshot) => [s.depositId, s.requestId, s.requested.toString(), s.fee, s.required].join("|");
@@ -54,7 +67,7 @@ const settlement = (s: Snapshot) => [identity(s), s.kind, s.received?.toString()
 const fingerprint = (s: Snapshot) => settlement(s) + "|" + s.confirmations + "|" + s.address;
 const reference = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 16);
 export type UsdtIssue = "invalid_event" | "conflicting_event_id" | "identity_mismatch" | "conflicting_paid_events" | "conflicting_terminal_events" |
-  "shared_transaction" | "missing_creation" | "missing_confirmations" | "amount_difference" | "invalid_credit";
+  "shared_transaction" | "shared_request" | "missing_creation" | "missing_confirmations" | "amount_difference" | "invalid_credit";
 type ProviderDepositStatus = "pending" | "confirming" | "paid" | "expired" | "failed" | "review" | "processing";
 export type UsdtProviderCheck = {
   status: "matched" | "mismatch" | "not_found" | "rejected" | "unavailable" | "not_checked";
@@ -152,24 +165,29 @@ const checkResult = (status: UsdtProviderCheck["status"], depositStatus: Provide
 /** Match provider GET to the exact server-selected deposit, not an ID provided by the browser. */
 async function verifyProvider(s: Snapshot, raw: unknown): Promise<UsdtProviderCheck> {
   const envelope = object(raw);
-  if (!envelope || envelope.success === false || envelope.error) return checkResult("mismatch", null, 200);
-  const d = "deposit" in envelope ? object(envelope.deposit) : envelope;
-  if (!d || d.id !== s.depositId || d.requestId !== s.requestId || d.asset !== "USDT" || d.network !== "BEP20" ||
-      amount(d.amountUsdt) !== s.requested || d.feePercent !== s.fee || d.requiredConfirmations !== s.required ||
-      typeof d.status !== "string" || !supportedStatuses.has(d.status)) return checkResult("mismatch", null, 200);
-  const status = d.status as ProviderDepositStatus;
+  if (!envelope || envelope["success"] === false || envelope["error"]) return checkResult("mismatch", null, 200);
+  const d = "deposit" in envelope ? object(envelope["deposit"]) : envelope;
+  const providerStatus = d?.["status"];
+  if (!d || d["id"] !== s.depositId || d["requestId"] !== s.requestId || d["asset"] !== "USDT" || d["network"] !== "BEP20" ||
+      amount(d["amountUsdt"]) !== s.requested || d["feePercent"] !== s.fee || d["requiredConfirmations"] !== s.required ||
+      typeof providerStatus !== "string" || !supportedStatuses.has(providerStatus)) return checkResult("mismatch", null, 200);
+  const status = providerStatus as ProviderDepositStatus;
   if (s.kind === "expired" || s.kind === "failed") return checkResult(status === s.kind ? "matched" : "mismatch", status, 200);
   if (s.kind === "created") {
     // Without a matching paid webhook, never describe an API-paid deposit as corroborated.
     if (status === "paid") return checkResult("mismatch", status, 200);
-    if (status === "pending" && (typeof d.address !== "string" || d.address.toLowerCase() !== s.address ||
-        d.receivedUsdt !== null || d.creditedUsdt !== null)) return checkResult("mismatch", status, 200);
+    const address = d["address"];
+    if (status === "pending" && (typeof address !== "string" || address.toLowerCase() !== s.address ||
+        d["receivedUsdt"] !== null || d["creditedUsdt"] !== null)) return checkResult("mismatch", status, 200);
     return checkResult("matched", status, 200);
   }
-  if (status !== "paid" || amount(d.receivedUsdt) !== s.received || amount(d.creditedUsdt) !== s.credited ||
-      typeof d.txHash !== "string" || d.txHash.toLowerCase() !== s.tx || !date(d.paidAt) ||
-      new Date(d.paidAt).toISOString() !== s.paidAt || !count(d.confirmations) || d.confirmations < s.required ||
-      d.confirmations < s.confirmations || (s.credited ?? BigInt(-1)) > (s.received ?? BigInt(-2))) {
+  const txHash = d["txHash"];
+  const paidAt = d["paidAt"];
+  const confirmations = d["confirmations"];
+  if (status !== "paid" || amount(d["receivedUsdt"]) !== s.received || amount(d["creditedUsdt"]) !== s.credited ||
+      typeof txHash !== "string" || txHash.toLowerCase() !== s.tx || !date(paidAt) ||
+      new Date(paidAt).toISOString() !== s.paidAt || !count(confirmations) || confirmations < s.required ||
+      confirmations < s.confirmations || (s.credited ?? BigInt(-1)) > (s.received ?? BigInt(-2))) {
     return checkResult("mismatch", status, 200);
   }
   return checkResult("matched", status, 200);

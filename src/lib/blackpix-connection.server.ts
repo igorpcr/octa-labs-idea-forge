@@ -16,17 +16,17 @@ export async function checkBlackPixConnection(
       // The documented account endpoint does not specify a response schema.
       // Accept authenticated HTTP 200 JSON containing account data, not an error or empty envelope.
       const envelope = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
-      const rawAccount = envelope && "account" in envelope ? envelope.account : envelope;
+      const rawAccount = envelope && "account" in envelope ? envelope["account"] : envelope;
       const account = rawAccount && typeof rawAccount === "object" && !Array.isArray(rawAccount) ? rawAccount as Record<string, unknown> : null;
-      if (!account || envelope?.success === false || envelope?.error || !Object.keys(account).some(field => !["success", "error", "message", "status", "code"].includes(field))) {
+      if (!account || envelope?.["success"] === false || envelope?.["error"] || !Object.keys(account).some(field => !["success", "error", "message", "status", "code"].includes(field))) {
         return { status: "provider_error", httpStatus: 200 };
       }
       return { status: "verified", httpStatus: 200 };
     }
     const raw = await lookup(depositId);
     const envelope = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
-    const deposit = envelope?.deposit && typeof envelope.deposit === "object" ? envelope.deposit as Record<string, unknown> : envelope;
-    if (deposit?.id !== depositId || deposit.currency !== "BRL" || typeof deposit.status !== "string") {
+    const deposit = envelope?.["deposit"] && typeof envelope["deposit"] === "object" ? envelope["deposit"] as Record<string, unknown> : envelope;
+    if (deposit?.["id"] !== depositId || deposit["currency"] !== "BRL" || typeof deposit["status"] !== "string") {
       return { status: "provider_error", httpStatus: 200 };
     }
     return { status: "verified", httpStatus: 200 };

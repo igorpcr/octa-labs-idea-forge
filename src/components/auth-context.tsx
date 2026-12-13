@@ -78,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       setSessionIssue(true);
       setLoading(false);
+      return undefined;
     }
   }, [queryClient, router]);
   const signOut = async () => {

@@ -13,10 +13,14 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CarrinhoRouteImport } from './routes/carrinho'
+import { Route as ContatoRouteImport } from './routes/contato'
 import { Route as EnvioRouteImport } from './routes/envio'
+import { Route as FaqRouteImport } from './routes/faq'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ProdutosRouteImport } from './routes/produtos'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SobreRouteImport } from './routes/sobre'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as FerramentasIndexRouteImport } from './routes/ferramentas.index'
 import { Route as FerramentasAmostraRouteImport } from './routes/ferramentas.amostra'
 import { Route as FerramentasConcentracaoRouteImport } from './routes/ferramentas.concentracao'
@@ -63,9 +67,24 @@ const CarrinhoRoute = CarrinhoRouteImport.update({
   path: '/carrinho',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContatoRoute = ContatoRouteImport.update({
+  id: '/contato',
+  path: '/contato',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EnvioRoute = EnvioRouteImport.update({
   id: '/envio',
   path: '/envio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FaqRoute = FaqRouteImport.update({
+  id: '/faq',
+  path: '/faq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProdutosRoute = ProdutosRouteImport.update({
@@ -81,6 +100,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SobreRoute = SobreRouteImport.update({
   id: '/sobre',
   path: '/sobre',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FerramentasIndexRoute = FerramentasIndexRouteImport.update({
@@ -227,10 +251,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/carrinho': typeof CarrinhoRoute
+  '/contato': typeof ContatoRoute
   '/envio': typeof EnvioRoute
+  '/faq': typeof FaqRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/produtos': typeof ProdutosRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sobre': typeof SobreRoute
+  '/termos': typeof TermosRoute
   '/ferramentas/amostra': typeof FerramentasAmostraRoute
   '/ferramentas/concentracao': typeof FerramentasConcentracaoRoute
   '/ferramentas/conversor': typeof FerramentasConversorRoute
@@ -262,10 +290,14 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/carrinho': typeof CarrinhoRoute
+  '/contato': typeof ContatoRoute
   '/envio': typeof EnvioRoute
+  '/faq': typeof FaqRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/produtos': typeof ProdutosRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sobre': typeof SobreRoute
+  '/termos': typeof TermosRoute
   '/ferramentas/amostra': typeof FerramentasAmostraRoute
   '/ferramentas/concentracao': typeof FerramentasConcentracaoRoute
   '/ferramentas/conversor': typeof FerramentasConversorRoute
@@ -299,10 +331,14 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/carrinho': typeof CarrinhoRoute
+  '/contato': typeof ContatoRoute
   '/envio': typeof EnvioRoute
+  '/faq': typeof FaqRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/produtos': typeof ProdutosRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sobre': typeof SobreRoute
+  '/termos': typeof TermosRoute
   '/ferramentas/amostra': typeof FerramentasAmostraRoute
   '/ferramentas/concentracao': typeof FerramentasConcentracaoRoute
   '/ferramentas/conversor': typeof FerramentasConversorRoute
@@ -336,10 +372,14 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/carrinho'
+    | '/contato'
     | '/envio'
+    | '/faq'
+    | '/privacidade'
     | '/produtos'
     | '/reset-password'
     | '/sobre'
+    | '/termos'
     | '/ferramentas/amostra'
     | '/ferramentas/concentracao'
     | '/ferramentas/conversor'
@@ -371,10 +411,14 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/carrinho'
+    | '/contato'
     | '/envio'
+    | '/faq'
+    | '/privacidade'
     | '/produtos'
     | '/reset-password'
     | '/sobre'
+    | '/termos'
     | '/ferramentas/amostra'
     | '/ferramentas/concentracao'
     | '/ferramentas/conversor'
@@ -407,10 +451,14 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/carrinho'
+    | '/contato'
     | '/envio'
+    | '/faq'
+    | '/privacidade'
     | '/produtos'
     | '/reset-password'
     | '/sobre'
+    | '/termos'
     | '/ferramentas/amostra'
     | '/ferramentas/concentracao'
     | '/ferramentas/conversor'
@@ -444,10 +492,14 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   CarrinhoRoute: typeof CarrinhoRoute
+  ContatoRoute: typeof ContatoRoute
   EnvioRoute: typeof EnvioRoute
+  FaqRoute: typeof FaqRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ProdutosRoute: typeof ProdutosRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SobreRoute: typeof SobreRoute
+  TermosRoute: typeof TermosRoute
   FerramentasAmostraRoute: typeof FerramentasAmostraRoute
   FerramentasConcentracaoRoute: typeof FerramentasConcentracaoRoute
   FerramentasConversorRoute: typeof FerramentasConversorRoute
@@ -504,11 +556,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CarrinhoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contato': {
+      id: '/contato'
+      path: '/contato'
+      fullPath: '/contato'
+      preLoaderRoute: typeof ContatoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/envio': {
       id: '/envio'
       path: '/envio'
       fullPath: '/envio'
       preLoaderRoute: typeof EnvioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/faq': {
+      id: '/faq'
+      path: '/faq'
+      fullPath: '/faq'
+      preLoaderRoute: typeof FaqRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/produtos': {
@@ -530,6 +603,13 @@ declare module '@tanstack/react-router' {
       path: '/sobre'
       fullPath: '/sobre'
       preLoaderRoute: typeof SobreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ferramentas/': {
@@ -736,10 +816,14 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   CarrinhoRoute: CarrinhoRoute,
+  ContatoRoute: ContatoRoute,
   EnvioRoute: EnvioRoute,
+  FaqRoute: FaqRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   ProdutosRoute: ProdutosRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SobreRoute: SobreRoute,
+  TermosRoute: TermosRoute,
   FerramentasAmostraRoute: FerramentasAmostraRoute,
   FerramentasConcentracaoRoute: FerramentasConcentracaoRoute,
   FerramentasConversorRoute: FerramentasConversorRoute,
