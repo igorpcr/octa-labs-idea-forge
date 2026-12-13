@@ -106,7 +106,8 @@ export class BlackPixCryptoReadError extends Error {
   }
 }
 function cryptoReadFailure(error: unknown, signal: AbortSignal, fallback: CryptoReadFailure, status: number | null = null) {
-  const name = error instanceof Error ? error.name : "";
+  // DOMException can originate in another runtime realm and fail instanceof Error.
+  const name = error !== null && typeof error === "object" && "name" in error ? error.name : "";
   return new BlackPixCryptoReadError(signal.aborted || name === "TimeoutError" || name === "AbortError" ? "timeout" : fallback, status);
 }
 
