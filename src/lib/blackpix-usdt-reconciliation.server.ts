@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { BlackPixApiError, getCryptoDeposit } from "./blackpix-deposits.server";
+import { BlackPixApiError, BlackPixCryptoReadError, getCryptoDeposit, type CryptoReadFailure } from "./blackpix-deposits.server";
 
 const kinds = { "crypto_deposit.created": "created", "crypto_deposit.paid": "paid", "crypto_deposit.expired": "expired", "crypto_deposit.failed": "failed" } as const;
 export type UsdtInboxRow = { received_at: string; event_payload: unknown };
@@ -60,6 +60,7 @@ export type UsdtProviderCheck = {
   status: "matched" | "mismatch" | "not_found" | "rejected" | "unavailable" | "not_checked";
   depositStatus: ProviderDepositStatus | null;
   httpStatus: number | null;
+  reason: CryptoReadFailure | null;
 };
 export type UsdtDeposit = {
   reference: string; network: "BEP20"; state: "awaiting_payment" | "paid_event_unverified" | "terminal_event_unverified" | "review_required";
@@ -145,8 +146,8 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
 }
 
 const supportedStatuses = new Set<string>(["pending", "confirming", "paid", "expired", "failed", "review", "processing"]);
-const checkResult = (status: UsdtProviderCheck["status"], depositStatus: ProviderDepositStatus | null = null, httpStatus: number | null = null): UsdtProviderCheck =>
-  ({ status, depositStatus, httpStatus });
+const checkResult = (status: UsdtProviderCheck["status"], depositStatus: ProviderDepositStatus | null = null, httpStatus: number | null = null, reason: CryptoReadFailure | null = null): UsdtProviderCheck =>
+  ({ status, depositStatus, httpStatus, reason });
 
 /** Match provider GET to the exact server-selected deposit, not an ID provided by the browser. */
 async function verifyProvider(s: Snapshot, raw: unknown): Promise<UsdtProviderCheck> {
@@ -196,7 +197,9 @@ export async function reconcileUsdtWithProvider(rows: UsdtInboxRow[], truncated 
     catch (error) {
       if (error instanceof BlackPixApiError) {
         d.provider = checkResult(error.status === 404 ? "not_found" : error.status === 401 || error.status === 403 ? "rejected" : "unavailable", null, error.status);
-      } else d.provider = checkResult("unavailable");
+      } else if (error instanceof BlackPixCryptoReadError) {
+        d.provider = checkResult("unavailable", null, error.status, error.reason);
+      } else d.provider = checkResult("unavailable", null, null, "unknown");
     }
   }));
   return result;
