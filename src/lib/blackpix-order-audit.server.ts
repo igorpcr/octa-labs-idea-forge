@@ -18,10 +18,10 @@ export async function auditBlackPixOrder(depositId: string, deps: {
         order.amount_cents <= 0) return { state: "unavailable" as const };
     const raw = await (deps.lookup ?? getPixDeposit)(depositId);
     const envelope = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
-    const deposit = envelope?.deposit && typeof envelope.deposit === "object" ? envelope.deposit as Record<string, unknown> : envelope;
+    const deposit = envelope?.["deposit"] && typeof envelope["deposit"] === "object" ? envelope["deposit"] as Record<string, unknown> : envelope;
     const outcome = assessPixDeposit({ orderId: order.id, depositId, requestId: order.provider_request_id, amountCents: order.amount_cents }, raw).outcome;
-    const qr = deposit?.pixCopyPasteCode === undefined ? "not_returned" as const :
-      validatePixCopyPasteCode(deposit.pixCopyPasteCode, order.amount_cents);
+    const qr = deposit?.["pixCopyPasteCode"] === undefined ? "not_returned" as const :
+      validatePixCopyPasteCode(deposit["pixCopyPasteCode"], order.amount_cents);
     return { state: "checked" as const, orderStatus: String(order.status), amountCents: Number(order.amount_cents), providerOutcome: outcome, qr };
   } catch { return { state: "unavailable" as const }; }
 }

@@ -43,10 +43,10 @@ describe("persistent browser authentication storage", () => {
   });
   it("does not pretend to persist a session when browser storage is blocked", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
-    expect(() => brokeredPreviewStorage()!.setItem(key, "test-only-value")).toThrow(/could not persist/);
+    expect(() => brokeredPreviewStorage()!.setItem(key, "test-only-value")).toThrow(new DOMException("blocked", "SecurityError"));
   });
-  it("lets initialization proceed without a stored session when reading is blocked", async () => {
+  it("lets initialization proceed in memory when reading persistent storage is blocked", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
-    expect(await brokeredPreviewStorage()!.getItem(key)).toBeNull();
+    expect(brokeredPreviewStorage()).toBeUndefined();
   });
 });

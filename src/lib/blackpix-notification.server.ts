@@ -29,14 +29,15 @@ export async function receiveBlackPixNotification(request: Request, secret: stri
   const digest = createHash("sha256").update("t=" + fields.get("t") + ",v1=" + fields.get("v1")).digest("hex");
   const event = payload as Record<string, unknown>;
   // Provider ping is a signed connectivity test, not a financial event.
-  const isPing = event.type === "ping";
+  const isPing = event["type"] === "ping";
   try { await deps.store(digest, event, isPing ? new Date().toISOString() : null); }
   catch {
     console.error("[blackpix_webhook] storage_unavailable");
     return json(503, { error: "webhook_storage_unavailable" });
   }
   // Crypto deposits remain pending for independent provider verification; they never trigger PIX order reconciliation.
-  const isUsdt = typeof event.type === "string" && event.type.startsWith("crypto_deposit.");
+  const eventType = event["type"];
+  const isUsdt = typeof eventType === "string" && eventType.startsWith("crypto_deposit.");
   if (!isPing && !isUsdt) {
     try { await deps.reconcile(); }
     catch {

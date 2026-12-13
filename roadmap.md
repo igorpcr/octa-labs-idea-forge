@@ -1,5 +1,11 @@
 # OCTA — ajustes institucionais
 
+## P0 — estabilização técnica
+- [ ] Corrigir as duas falhas de sessão e os erros de tipagem sem alterar regras de pagamento.
+- [ ] Restaurar os destinos de navegação /contato, /faq, /privacidade e /termos e traduzir 404/erro para pt-BR.
+- [ ] Repetir testes, build, typecheck e verificações de segurança e acesso administrativo.
+- [ ] Registrar a divergência entre o cliente de autenticação e o backend ativo sem alterar credenciais; não publicar nesta etapa.
+
 ## Reconciliação GitHub / Lovable
 - [x] Incorporar autorização administrativa e correções de tipagem do Lovable na branch de reconciliação.
 - [ ] Validar CI do commit final, conferir tipos Supabase contra o esquema real e confirmar a instância efetiva. Projetos conectados retornaram INACTIVE em 26/11/2026; consulta ao banco indisponível.

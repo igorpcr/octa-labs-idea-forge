@@ -54,7 +54,7 @@ const settlement = (s: Snapshot) => [identity(s), s.kind, s.received?.toString()
 const fingerprint = (s: Snapshot) => settlement(s) + "|" + s.confirmations + "|" + s.address;
 const reference = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 16);
 export type UsdtIssue = "invalid_event" | "conflicting_event_id" | "identity_mismatch" | "conflicting_paid_events" | "conflicting_terminal_events" |
-  "shared_transaction" | "missing_creation" | "missing_confirmations" | "amount_difference" | "invalid_credit";
+  "shared_transaction" | "shared_request" | "missing_creation" | "missing_confirmations" | "amount_difference" | "invalid_credit";
 type ProviderDepositStatus = "pending" | "confirming" | "paid" | "expired" | "failed" | "review" | "processing";
 export type UsdtProviderCheck = {
   status: "matched" | "mismatch" | "not_found" | "rejected" | "unavailable" | "not_checked";
