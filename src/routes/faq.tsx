@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
 import { OctaInfoPage } from "@/components/octa-info-page";
 
 const questions = [
-  { question: "Para que finalidade os produtos são apresentados?", answer: "Os reagentes apresentados pela OCTA Labs são destinados exclusivamente à pesquisa laboratorial. As informações do site não constituindo orientação para uso humano ou veterinário." },
+  { question: "Para que finalidade os produtos são apresentados?", answer: "Os reagentes apresentados pela OCTA Labs são destinados exclusivamente à pesquisa laboratorial. As informações do site não constituem orientação para uso humano ou veterinário." },
   { question: "Como consulto a documentação de um lote?", answer: "Entre em contato com a equipe e informe o produto e o lote desejado. A disponibilidade e os documentos aplicáveis são confirmados no atendimento." },
   { question: "Quais destinos de entrega são considerados?", answer: "A política publicada trata somente de entregas no Brasil. Disponibilidade, frete e estimativa devem ser consultados para cada CEP e pedido." },
   { question: "O site já gera cobranças Pix?", answer: "Não. O checkout público e os pagamentos estão desativados. As etapas de carrinho e revisão são demonstrativas e não geram cobranças reais." },
@@ -28,7 +29,7 @@ function FaqPage() {
       <div className="divide-y divide-border py-6">
         {questions.map(({ question, answer }) => (
           <details key={question} className="group py-5">
-            <summary className="cursor-pointer list-none text-lg font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">{question}</summary>
+            <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><span>{question}</span><ChevronDown className="mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" /></summary>
             <p className="mt-3 max-w-3xl leading-relaxed text-muted-foreground">{answer}</p>
           </details>
         ))}
