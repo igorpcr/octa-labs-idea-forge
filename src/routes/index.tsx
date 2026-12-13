@@ -73,8 +73,6 @@ function Index() {
 
 export function ImportedHeader() {
   const pathname = useRouterState({ select: state => state.location.pathname });
-  return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
   return (
     <header className={"sticky top-0 z-40 \x62order-b \x62g-card/\x390 \x62ackdrop-blur-md"}>
       <div className="container-x flex h-[72px] items-center justify-between gap-2 sm:gap-4 lg:gap-6">
@@ -110,7 +108,7 @@ export function ImportedHeader() {
                 <a className="rounded-full bg-primary px-6 py-3 text-center text-sm font-semibold text-primary-foreground" href="/produtos">Catálogo</a>
                 <a className="rounded-full border border-silver bg-card px-6 py-3 text-center text-sm font-semibold text-primary" href="/produtos?categoria=Premium">Catálogo Premium</a>
               </div>
-                    </>)}</MobileNavigation>
+        </>)}</MobileNavigation>
       </div>
     </header>
   );
