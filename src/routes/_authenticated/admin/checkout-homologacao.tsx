@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { executeAdminDemoCheckout } from "@/lib/demo-checkout-admin.functions";
-import { useAccount } from "@/components/auth-context";
-import { supabase } from "@/integrations/supabase/client";
+import { AdminAccessBoundary } from "@/components/admin-access-boundary";
+import { AdminNavigation } from "@/components/admin-navigation";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/admin/checkout-homologacao")({
@@ -12,52 +12,14 @@ export const Route = createFileRoute("/_authenticated/admin/checkout-homologacao
 });
 type Attempt = { status: number; orderId?: string | undefined; created?: boolean | undefined; totalCents?: number | undefined; error?: string | undefined };
 function CheckoutHomologacao() {
+  return <AdminAccessBoundary><CheckoutHomologacaoContent /></AdminAccessBoundary>;
+}
+function CheckoutHomologacaoContent() {
   const runDemo = useServerFn(executeAdminDemoCheckout);
   const attempt = (key: string): Promise<Attempt> => runDemo({ data: { key } });
-  const { user, loading } = useAccount();
-  const [allowed, setAllowed] = useState(false);
-  const [checking, setChecking] = useState(true);
-  const [accessError, setAccessError] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ first: Attempt; second: Attempt; passed: boolean } | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    async function verifyAdmin() {
-      if (!user) {
-        if (active) { setAllowed(false); setChecking(false); }
-        return;
-      }
-      setChecking(true);
-      setAccessError("");
-      try {
-        // Query with the signed-in user's JWT; the database RLS policy only
-        // permits reading that user's own roles. Never trust client role flags.
-        const { data, error: roleError } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", user.id)
-          .eq("role", "admin")
-          .maybeSingle();
-        if (!active) return;
-        if (roleError) {
-          setAllowed(false);
-          setAccessError("Não foi possível verificar sua função administrativa. Atualize a sessão e tente novamente.");
-        } else {
-          setAllowed(data?.role === "admin");
-        }
-      } catch {
-        if (active) {
-          setAllowed(false);
-          setAccessError("Falha na verificação de autorização. Tente novamente.");
-        }
-      } finally {
-        if (active) setChecking(false);
-      }
-    }
-    void verifyAdmin();
-    return () => { active = false; };
-  }, [user?.id]);
   async function run() {
     setBusy(true); setError(""); setResult(null);
     try {
@@ -76,10 +38,8 @@ function CheckoutHomologacao() {
   return <main className="mx-auto max-w-3xl p-6 space-y-6">
     <h1 className="text-2xl font-bold">Homologação do checkout B2B</h1>
     <p>Teste administrativo com Kit de Pesquisa Bioquímica fictício. Não gera Pix nem habilita pagamentos.</p>
-    {(loading || checking) ? <p>Verificando autorização…</p> :
-      !user ? <p role="alert">Entre na sua conta para continuar.</p> :
-      !allowed ? <p role="alert">{accessError || "Acesso restrito a administradores. Confirme que entrou com a conta administrativa autorizada."}</p> :
-      <Button type="button" onClick={() => void run()} disabled={busy}>{busy ? "Testando…" : "Executar teste autenticado de idempotência"}</Button>}
+    <AdminNavigation current="demo" />
+    <Button type="button" onClick={() => void run()} disabled={busy}>{busy ? "Testando…" : "Executar teste autenticado de idempotência"}</Button>
     {error && <p role="alert">{error}</p>}
     {result && <section aria-live="polite" className="space-y-3">
       <h2 className="font-semibold">{result.passed ? "Teste aprovado" : "Teste não aprovado"}</h2>
