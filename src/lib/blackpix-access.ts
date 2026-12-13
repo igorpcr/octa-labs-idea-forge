@@ -1,4 +1,6 @@
-export type BlackPixAccess = "loading" | "signed_out" | "denied" | "admin" | "error";
+import { hasVerifiedMfa } from "./admin-mfa";
+
+export type BlackPixAccess = "loading" | "signed_out" | "denied" | "admin" | "mfa" | "error";
 
 export function accessFailureState(error: unknown): "signed_out" | "error" {
   // Only the authentication middleware's known rejection identifies a bad session.
@@ -14,4 +16,8 @@ export function checkedAdminRole(result: {
 }): boolean {
   if (result.error) throw new Error("admin_role_check_unavailable");
   return result.data?.role === "admin";
+}
+/** Role and server-verified AAL2 are both required for privileged operations. */
+export function checkedAdminAuthorization(result: { data: { role: string } | null; error: unknown }, claims: unknown): boolean {
+  return checkedAdminRole(result) && hasVerifiedMfa(claims);
 }
