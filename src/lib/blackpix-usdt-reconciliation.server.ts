@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
+import { BlackPixApiError, getCryptoDeposit } from "./blackpix-deposits.server";
 
-const eventTypes = ["crypto_deposit.created", "crypto_deposit.paid"] as const;
+const kinds = { "crypto_deposit.created": "created", "crypto_deposit.paid": "paid", "crypto_deposit.expired": "expired", "crypto_deposit.failed": "failed" } as const;
 export type UsdtInboxRow = { received_at: string; event_payload: unknown };
 type Snapshot = {
-  eventId: string; depositId: string; requestId: string; kind: "created" | "paid";
+  eventId: string; depositId: string; requestId: string; kind: "created" | "paid" | "expired" | "failed";
   address: string | null; requested: bigint; received: bigint | null; credited: bigint | null;
   fee: number; confirmations: number; required: number; tx: string | null; paidAt: string | null;
 };
@@ -28,15 +29,16 @@ function parse(row: UsdtInboxRow): Snapshot | null {
   const event = object(row.event_payload);
   const d = object(object(event?.data)?.cryptoDeposit);
   if (!event || !d || !identifier(event.id) || !identifier(d.id) || !identifier(d.requestId)) return null;
-  const kind = event.type === eventTypes[0] ? "created" : event.type === eventTypes[1] ? "paid" : null;
+  const kind = typeof event.type === "string" && Object.hasOwn(kinds, event.type) ? kinds[event.type as keyof typeof kinds] : null;
   if (!kind || d.asset !== "USDT" || d.network !== "BEP20" || !date(event.createdAt) ||
-      !date(d.createdAt) || !(typeof d.address === "string" && /^0x[0-9a-f]{40}$/i.test(d.address) || kind === "paid" && d.address === null) ||
+      !date(d.createdAt) || !(typeof d.address === "string" && /^0x[0-9a-f]{40}$/i.test(d.address) || kind !== "created" && d.address === null) ||
       typeof d.feePercent !== "number" || !Number.isFinite(d.feePercent) || d.feePercent < 0 || d.feePercent > 100 ||
       !count(d.confirmations) || !count(d.requiredConfirmations) || d.requiredConfirmations === 0) return null;
   const requested = amount(d.amountUsdt);
   if (requested === null || requested <= BigInt(0)) return null;
   const received = amount(d.receivedUsdt), credited = amount(d.creditedUsdt);
   if (kind === "created" && (d.status !== "pending" || d.receivedUsdt !== null || d.creditedUsdt !== null)) return null;
+  if ((kind === "expired" || kind === "failed") && d.status !== kind) return null;
   if (kind === "paid" && (d.status !== "paid" || received === null || received <= BigInt(0) ||
       credited === null || credited < BigInt(0) || typeof d.txHash !== "string" ||
       !/^0x[0-9a-f]{64}$/i.test(d.txHash) || !date(d.paidAt))) return null;
@@ -51,13 +53,19 @@ const identity = (s: Snapshot) => [s.depositId, s.requestId, s.requested.toStrin
 const settlement = (s: Snapshot) => [identity(s), s.kind, s.received?.toString(), s.credited?.toString(), s.tx, s.paidAt].join("|");
 const fingerprint = (s: Snapshot) => settlement(s) + "|" + s.confirmations + "|" + s.address;
 const reference = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 16);
-export type UsdtIssue = "invalid_event" | "conflicting_event_id" | "identity_mismatch" | "conflicting_paid_events" |
+export type UsdtIssue = "invalid_event" | "conflicting_event_id" | "identity_mismatch" | "conflicting_paid_events" | "conflicting_terminal_events" |
   "shared_transaction" | "missing_creation" | "missing_confirmations" | "amount_difference" | "invalid_credit";
+type ProviderDepositStatus = "pending" | "confirming" | "paid" | "expired" | "failed" | "review" | "processing";
+export type UsdtProviderCheck = {
+  status: "matched" | "mismatch" | "not_found" | "rejected" | "unavailable" | "not_checked";
+  depositStatus: ProviderDepositStatus | null;
+  httpStatus: number | null;
+};
 export type UsdtDeposit = {
-  reference: string; network: "BEP20"; state: "awaiting_payment" | "paid_event_unverified" | "review_required";
+  reference: string; network: "BEP20"; state: "awaiting_payment" | "paid_event_unverified" | "terminal_event_unverified" | "review_required";
   requested: string | null; received: string | null; credited: string | null; difference: string | null;
   confirmations: number | null; requiredConfirmations: number | null; feePercent: number | null;
-  issues: UsdtIssue[];
+  issues: UsdtIssue[]; provider?: UsdtProviderCheck;
 };
 export type UsdtReconciliation = {
   state: "checked" | "unavailable"; eventCount: number; duplicateEvents: number; invalidEvents: number;
@@ -109,7 +117,9 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
     const paid = group.filter(s => s.kind === "paid");
     const created = group.filter(s => s.kind === "created");
     const p = paid.sort((a,b) => b.confirmations - a.confirmations)[0];
-    const s = p ?? created[0];
+    const terminal = group.filter(s => s.kind === "expired" || s.kind === "failed");
+    const s = p ?? terminal[0] ?? created[0];
+    if (terminal.length && (paid.length || new Set(terminal.map(v=>v.kind)).size > 1)) flag(id, "conflicting_terminal_events");
     if (group.some(v => identity(v) !== identity(s)) || new Set(group.map(v => v.address).filter(Boolean)).size > 1) flag(id, "identity_mismatch");
     if (p && paid.some(v => settlement(v) !== settlement(p))) flag(id, "conflicting_paid_events");
     if (p && created.length === 0) flag(id, "missing_creation");
@@ -117,10 +127,10 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
     if (p && p.received !== p.requested) flag(id, "amount_difference");
     if (p && p.credited! > p.received!) flag(id, "invalid_credit");
     const review = [...(issues.get(id) ?? [])];
-    const conflict = review.some(v => ["invalid_event", "conflicting_event_id", "identity_mismatch", "conflicting_paid_events", "shared_transaction", "shared_request", "invalid_credit"].includes(v));
+    const conflict = review.some(v => ["invalid_event", "conflicting_event_id", "identity_mismatch", "conflicting_paid_events", "conflicting_terminal_events", "shared_transaction", "shared_request", "invalid_credit"].includes(v));
     deposits.push({
       reference: reference(id), network: "BEP20",
-      state: review.length ? "review_required" : p ? "paid_event_unverified" : "awaiting_payment",
+      state: review.length ? "review_required" : p ? "paid_event_unverified" : terminal.length ? "terminal_event_unverified" : "awaiting_payment",
       requested: conflict ? null : format(s.requested),
       received: conflict ? null : format(p?.received ?? null),
       credited: conflict ? null : format(p?.credited ?? null),
@@ -134,13 +144,71 @@ export function correlateUsdtNotifications(rows: UsdtInboxRow[], truncated = fal
   return { state: "checked", eventCount: rows.length, duplicateEvents, invalidEvents, truncated, deposits };
 }
 
+const supportedStatuses = new Set<string>(["pending", "confirming", "paid", "expired", "failed", "review", "processing"]);
+const checkResult = (status: UsdtProviderCheck["status"], depositStatus: ProviderDepositStatus | null = null, httpStatus: number | null = null): UsdtProviderCheck =>
+  ({ status, depositStatus, httpStatus });
+
+/** Match provider GET to the exact server-selected deposit, not an ID provided by the browser. */
+async function verifyProvider(s: Snapshot, raw: unknown): Promise<UsdtProviderCheck> {
+  const envelope = object(raw);
+  if (!envelope || envelope.success === false || envelope.error) return checkResult("mismatch", null, 200);
+  const d = "deposit" in envelope ? object(envelope.deposit) : envelope;
+  if (!d || d.id !== s.depositId || d.requestId !== s.requestId || d.asset !== "USDT" || d.network !== "BEP20" ||
+      amount(d.amountUsdt) !== s.requested || d.feePercent !== s.fee || d.requiredConfirmations !== s.required ||
+      typeof d.status !== "string" || !supportedStatuses.has(d.status)) return checkResult("mismatch", null, 200);
+  const status = d.status as ProviderDepositStatus;
+  if (s.kind === "expired" || s.kind === "failed") return checkResult(status === s.kind ? "matched" : "mismatch", status, 200);
+  if (s.kind === "created") {
+    // Without a matching paid webhook, never describe an API-paid deposit as corroborated.
+    if (status === "paid") return checkResult("mismatch", status, 200);
+    if (status === "pending" && (typeof d.address !== "string" || d.address.toLowerCase() !== s.address ||
+        d.receivedUsdt !== null || d.creditedUsdt !== null)) return checkResult("mismatch", status, 200);
+    return checkResult("matched", status, 200);
+  }
+  if (status !== "paid" || amount(d.receivedUsdt) !== s.received || amount(d.creditedUsdt) !== s.credited ||
+      typeof d.txHash !== "string" || d.txHash.toLowerCase() !== s.tx || !date(d.paidAt) ||
+      new Date(d.paidAt).toISOString() !== s.paidAt || !count(d.confirmations) || d.confirmations < s.required ||
+      d.confirmations < s.confirmations || (s.credited ?? BigInt(-1)) > (s.received ?? BigInt(-2))) {
+    return checkResult("mismatch", status, 200);
+  }
+  return checkResult("matched", status, 200);
+}
+
+/**
+ * Bounded authenticated GETs; no settlement writes. Replayed notifications share
+ * one lookup per deposit. Uncorrelated or conflicting evidence cannot be called matched.
+ */
+export async function reconcileUsdtWithProvider(rows: UsdtInboxRow[], truncated = false, lookup = getCryptoDeposit): Promise<UsdtReconciliation> {
+  const result = correlateUsdtNotifications(rows, truncated);
+  const snapshots = new Map<string, Snapshot>();
+  for (const row of rows) {
+    const s = parse(row);
+    if (!s) continue;
+    const ref = reference(s.depositId), prev = snapshots.get(ref);
+    if (!prev || (s.kind === "paid" && (prev.kind !== "paid" || s.confirmations > prev.confirmations)) || ((s.kind === "expired" || s.kind === "failed") && prev.kind === "created")) snapshots.set(ref, s);
+  }
+  const candidates = result.deposits.filter(d => d.requested !== null && snapshots.has(d.reference)).slice(0, 12);
+  for (const deposit of result.deposits) deposit.provider = checkResult("not_checked");
+  // No more than four concurrent read requests; no automatic retry.
+  for (let i = 0; i < candidates.length; i += 4) await Promise.all(candidates.slice(i, i + 4).map(async d => {
+    const s = snapshots.get(d.reference)!;
+    try { d.provider = await verifyProvider(s, await lookup(s.depositId)); }
+    catch (error) {
+      if (error instanceof BlackPixApiError) {
+        d.provider = checkResult(error.status === 404 ? "not_found" : error.status === 401 || error.status === 403 ? "rejected" : "unavailable", null, error.status);
+      } else d.provider = checkResult("unavailable");
+    }
+  }));
+  return result;
+}
+
 export async function readUsdtReconciliation(): Promise<UsdtReconciliation> {
   try {
     const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");
     const { data, error } = await getBlackPixSupabaseAdmin().from("blackpix_webhook_inbox")
-      .select("received_at,event_payload").like("event_payload->>type", "crypto_deposit.%")
+      .select("received_at,event_payload").in("event_payload->>type", Object.keys(kinds))
       .order("received_at", { ascending: false }).limit(501);
-    if (!error && data) return correlateUsdtNotifications(data.slice(0, 500), data.length > 500);
+    if (!error && data) return await reconcileUsdtWithProvider(data.slice(0, 500), data.length > 500);
   } catch { /* Return sanitized failure without details or credentials. */ }
   return { state: "unavailable", eventCount: 0, duplicateEvents: 0, invalidEvents: 0, truncated: false, deposits: [] };
 }
