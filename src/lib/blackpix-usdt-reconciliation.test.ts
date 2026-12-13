@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { correlateUsdtNotifications, type UsdtInboxRow } from "./blackpix-usdt-reconciliation.server";
+import { describe, expect, it, vi } from "vitest";
+import { correlateUsdtNotifications, reconcileUsdtWithProvider, type UsdtInboxRow } from "./blackpix-usdt-reconciliation.server";
 const at = "2026-01-01T12:00:00.000Z";
 function event(kind: "created" | "paid", id = "one", overrides: Record<string, unknown> = {}, eventId = kind + "-" + id): UsdtInboxRow {
   return { received_at: at, event_payload: { id: eventId, type: "crypto_deposit." + kind, createdAt: at, data: { cryptoDeposit: {
@@ -9,6 +9,50 @@ function event(kind: "created" | "paid", id = "one", overrides: Record<string, u
     feePercent: 4, txHash: kind === "paid" ? "0x" + "b".repeat(64) : null, createdAt: at, paidAt: kind === "paid" ? at : null, ...overrides,
   } } } };
 }
+const providerData = (row: UsdtInboxRow) => (row.event_payload as {data:{cryptoDeposit:Record<string,unknown>}}).data.cryptoDeposit;
+describe("independent USDT provider consultation", () => {
+  it("independently verifies the paid event, retaining the difference and preventing duplicate requests", async () => {
+    const paid = event("paid");
+    const lookup = vi.fn(async () => ({success:true,deposit:{...providerData(paid),confirmations:100}}));
+    const r = await reconcileUsdtWithProvider([event("created"),paid,paid],false,lookup);
+    expect(lookup).toHaveBeenCalledExactlyOnceWith("one");
+    expect(r.deposits[0]).toMatchObject({state:"review_required",difference:"0.050000",provider:{status:"matched",depositStatus:"paid",httpStatus:200}});
+    expect(JSON.stringify(r)).not.toContain("request-one");
+  });
+  it("rejects false success, a different deposit, incorrect amount or transaction hash", async () => {
+    const paid = event("paid");
+    for (const raw of [
+      {success:false,deposit:providerData(paid)}, {deposit:{...providerData(paid),id:"other"}}, 
+      {deposit:{...providerData(paid),creditedUsdt:"9.56"}}, {deposit:{...providerData(paid),txHash:"0x"+"c".repeat(64)}},
+    ]) {
+      const r = await reconcileUsdtWithProvider([event("created"),paid],false,async()=>raw);
+      expect(r.deposits[0].provider?.status).toBe("mismatch");
+    }
+  });
+  it("reports an expired pending deposit and flags a paid API result without a paid notification", async () => {
+    const row = event("created");
+    const r = await reconcileUsdtWithProvider([row],false,async()=>({deposit:{...providerData(row),status:"expired",address:null}}));
+    expect(r.deposits[0].provider).toMatchObject({status:"matched",depositStatus:"expired"});
+    const paid = await reconcileUsdtWithProvider([row],false,async()=>({deposit:providerData(event("paid"))}));
+    expect(paid.deposits[0].provider?.status).toBe("mismatch");
+  });
+  it("handles documented expiration and flags contradictory terminal events", async () => {
+    const created = event("created");
+    const expired: UsdtInboxRow = {received_at:at,event_payload:{id:"expired-one",type:"crypto_deposit.expired",createdAt:at,data:{cryptoDeposit:{...providerData(created),status:"expired",address:null}}}};
+    const r = await reconcileUsdtWithProvider([created,expired],false,async()=>({deposit:providerData(expired)}));
+    expect(r.deposits[0]).toMatchObject({state:"terminal_event_unverified",provider:{status:"matched",depositStatus:"expired"}});
+    const conflict = correlateUsdtNotifications([created,expired,event("paid")]);
+    expect(conflict.deposits[0].issues).toContain("conflicting_terminal_events");
+  });
+  it("never queries conflicted evidence or claims a success on provider failure", async () => {
+    const lookup = vi.fn(async()=>{throw new Error("network");});
+    const first = await reconcileUsdtWithProvider([event("created"),event("paid","one",{requestId:"mismatch"})],false,lookup);
+    expect(first.deposits[0].provider?.status).toBe("not_checked");
+    expect(lookup).not.toHaveBeenCalled();
+    const next = await reconcileUsdtWithProvider([event("created")],false,lookup);
+    expect(next.deposits[0].provider?.status).toBe("unavailable");
+  });
+});
 describe("USDT inbox evidence", () => {
   it("matches out-of-order signed notifications and preserves micro-unit discrepancy", () => {
     const r = correlateUsdtNotifications([event("paid"), event("created", "two", {amountUsdt:"1"}), event("created")]);

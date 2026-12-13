@@ -95,3 +95,11 @@ export async function getPixDeposit(id: string, fetcher: typeof fetch = fetch): 
 export async function getBlackPixAccount(fetcher: typeof fetch = fetch): Promise<unknown> {
   return requestBlackPix("/account", { method: "GET" }, fetcher, 200);
 }
+
+/** BlackPix dashboard documentation, section 5: authenticated GET only. */
+export async function getCryptoDeposit(id: string, fetcher: typeof fetch = fetch): Promise<unknown> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Invalid crypto deposit id");
+  return requestBlackPix("/crypto-deposits/" + encodeURIComponent(id), {
+    method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000),
+  }, fetcher, 200);
+}

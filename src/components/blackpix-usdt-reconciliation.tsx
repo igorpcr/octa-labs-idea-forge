@@ -6,7 +6,7 @@ import type { UsdtIssue, UsdtReconciliation } from "@/lib/blackpix-usdt-reconcil
 
 const labels: Record<UsdtIssue, string> = {
   invalid_event: "Aviso com dados inválidos", conflicting_event_id: "ID de aviso conflitante",
-  identity_mismatch: "Dados do depósito divergentes", conflicting_paid_events: "Confirmações conflitantes",
+  identity_mismatch: "Dados do depósito divergentes", conflicting_paid_events: "Confirmações conflitantes", conflicting_terminal_events: "Avisos de encerramento conflitantes",
   shared_transaction: "Transação associada a mais de um depósito", shared_request: "Solicitação associada a mais de um depósito", missing_creation: "Aviso de criação não encontrado",
   missing_confirmations: "Confirmações de rede insuficientes", amount_difference: "Valor recebido diferente do solicitado",
   invalid_credit: "Valor líquido informado superior ao recebido",
@@ -25,7 +25,7 @@ export function BlackPixUsdtReconciliation() {
   return (
     <section className="mt-8 space-y-4 rounded-lg border border-border p-5" aria-labelledby="usdt-title">
       <h2 id="usdt-title" className="text-xl font-semibold">Conciliação de depósitos USDT</h2>
-      <p className="text-sm text-muted-foreground">Consulta somente leitura dos avisos autenticados de criação e pagamento na rede BEP20. Valores informados pelo webhook não constituem confirmação independente da API. Nenhum saldo é creditado ou pagamento liberado.</p>
+      <p className="text-sm text-muted-foreground">Consulta somente leitura: verifica os avisos autenticados contra a API BlackPix na rede BEP20. Até 12 depósitos por consulta. Nenhum saldo é creditado pelo aplicativo e nenhum pagamento é liberado.</p>
       <Button type="button" disabled={busy} onClick={() => void refresh()}>{busy ? "Consultando…" : "Consultar depósitos USDT"}</Button>
       {(error || result?.state === "unavailable") && <p role="alert" className="text-destructive">Não foi possível consultar os avisos USDT.</p>}
       {result?.state === "checked" && <div className="space-y-4" aria-live="polite">
@@ -35,7 +35,15 @@ export function BlackPixUsdtReconciliation() {
         {result.deposits.length === 0 && <p>Nenhum depósito BEP20 identificado.</p>}
         {result.deposits.map(d => <article key={d.reference} className="space-y-2 rounded-md border border-border p-4 text-sm">
           <h3 className="font-semibold">Depósito {d.reference} · {d.network}</h3>
-          <p className="font-medium">{d.state === "awaiting_payment" ? "Aguardando pagamento" : d.state === "review_required" ? "Revisão necessária" : "Aviso de pagamento recebido — API pendente"}</p>
+          <p className="font-medium">{d.state === "awaiting_payment" ? "Aviso de criação recebido" : d.state === "review_required" ? "Revisão necessária" : d.state === "terminal_event_unverified" ? "Aviso de encerramento recebido" : "Aviso de pagamento recebido"}</p>
+          {d.provider && <p role="status">API: {({
+            matched: "Dados conferidos com o provedor", mismatch: "Divergência ou aviso ausente",
+            unavailable: "Consulta indisponível", rejected: "Chave rejeitada", not_found: "Depósito não encontrado",
+            not_checked: "Consulta não realizada",
+          })[d.provider.status]}{d.provider.httpStatus !== null ? " (HTTP " + d.provider.httpStatus + ")" : ""}{d.provider.depositStatus ? " · Status BlackPix: " + ({
+            pending: "Pendente", confirming: "Confirmando", paid: "Creditado pelo provedor",
+            expired: "Expirado", failed: "Falha", review: "Em revisão", processing: "Processando",
+          })[d.provider.depositStatus] : ""}</p>}
           <dl className="grid grid-cols-2 gap-2">
             <dt>Solicitado</dt><dd>{display(d.requested)}</dd>
             <dt>Recebido (aviso)</dt><dd>{display(d.received)}</dd>
