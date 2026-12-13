@@ -16,12 +16,19 @@ describe("App routing", () => {
     "/envio",
     "/produtos",
     "/auth",
+    "/sobre",
+    "/reset-password",
     "/admin/blackpix",
+    "/admin/checkout-homologacao",
   ])("matches a page for %s instead of falling back to not found", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
     const matches = router.matchRoutes(path);
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+  });
+  it.each(["/admin/blackpix", "/admin/checkout-homologacao"])("keeps %s nested under the authenticated guard", (path) => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes(path).map(match => match.routeId)).toContain("/_authenticated");
   });
 });
