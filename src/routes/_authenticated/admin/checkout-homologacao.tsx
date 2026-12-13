@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { executeAdminDemoCheckout } from "@/lib/demo-checkout-admin.functions";
 import { useAccount } from "@/components/auth-context";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,25 +11,9 @@ export const Route = createFileRoute("/_authenticated/admin/checkout-homologacao
   component: CheckoutHomologacao,
 });
 type Attempt = { status: number; orderId?: string | undefined; created?: boolean | undefined; totalCents?: number | undefined; error?: string | undefined };
-async function attempt(key: string): Promise<Attempt> {
-  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !session?.access_token) return { status: 401, error: "Sessão expirada: faça login novamente." };
-  const response = await supabase.functions.invoke("octa-demo-checkout", {
-    body: { idempotencyKey: key, sku: "kit-pesquisa-bioquimica", quantity: 1, destinationCep: "30130110", serviceId: 2 },
-    headers: { Authorization: `Bearer ${session.access_token}` },
-  });
-  const result = response.data as Record<string, unknown> | null;
-  const status = response.error && "context" in response.error && response.error.context instanceof Response
-    ? response.error.context.status : response.error ? 503 : 200;
-  return {
-    status,
-    orderId: typeof result?.['orderId'] === "string" ? result['orderId'] : undefined,
-    created: typeof result?.['created'] === "boolean" ? result['created'] : undefined,
-    totalCents: typeof result?.['totalCents'] === "number" ? result['totalCents'] : undefined,
-    error: typeof result?.['error'] === "string" ? result['error'] : response['error']?.message,
-  };
-}
 function CheckoutHomologacao() {
+  const runDemo = useServerFn(executeAdminDemoCheckout);
+  const attempt = (key: string): Promise<Attempt> => runDemo({ data: { key } });
   const { user, loading } = useAccount();
   const [allowed, setAllowed] = useState(false);
   const [checking, setChecking] = useState(true);
