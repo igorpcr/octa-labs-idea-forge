@@ -96,10 +96,40 @@ export async function getBlackPixAccount(fetcher: typeof fetch = fetch): Promise
   return requestBlackPix("/account", { method: "GET" }, fetcher, 200);
 }
 
+export type CryptoReadFailure = "invalid_id" | "configuration" | "timeout" | "transport" | "redirect" | "invalid_response" | "unknown";
+
+/** Only a fixed category and HTTP status may cross the server boundary. */
+export class BlackPixCryptoReadError extends Error {
+  constructor(readonly reason: CryptoReadFailure, readonly status: number | null = null) {
+    super("BlackPix crypto deposit consultation failed");
+    this.name = "BlackPixCryptoReadError";
+  }
+}
+function cryptoReadFailure(error: unknown, signal: AbortSignal, fallback: CryptoReadFailure, status: number | null = null) {
+  // DOMException can originate in another runtime realm and fail instanceof Error.
+  const name = error !== null && typeof error === "object" && "name" in error ? error.name : "";
+  return new BlackPixCryptoReadError(signal.aborted || name === "TimeoutError" || name === "AbortError" ? "timeout" : fallback, status);
+}
+
 /** BlackPix dashboard documentation, section 5: authenticated GET only. */
 export async function getCryptoDeposit(id: string, fetcher: typeof fetch = fetch): Promise<unknown> {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Invalid crypto deposit id");
-  return requestBlackPix("/crypto-deposits/" + encodeURIComponent(id), {
-    method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000),
-  }, fetcher, 200);
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new BlackPixCryptoReadError("invalid_id");
+  let key: string;
+  try { key = apiKey(); } catch { throw new BlackPixCryptoReadError("configuration"); }
+  const signal = AbortSignal.timeout(10000);
+  let response: Response;
+  try {
+    // Older Workers runtimes reject redirect:"error" before issuing the request.
+    // Manual mode never follows a redirect and never forwards the bearer token.
+    response = await fetcher(BASE_URL + "/crypto-deposits/" + encodeURIComponent(id), {
+      method: "GET", cache: "no-store", redirect: "manual", signal,
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+    });
+  } catch (error) { throw cryptoReadFailure(error, signal, "transport"); }
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new BlackPixCryptoReadError("redirect", response.status || null);
+  }
+  if (response.status !== 200) throw new BlackPixApiError(response.status);
+  try { return await response.json(); }
+  catch (error) { throw cryptoReadFailure(error, signal, "invalid_response", response.status); }
 }

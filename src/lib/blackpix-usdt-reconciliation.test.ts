@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { BlackPixApiError, BlackPixCryptoReadError } from "./blackpix-deposits.server";
 import { correlateUsdtNotifications, reconcileUsdtWithProvider, type UsdtInboxRow } from "./blackpix-usdt-reconciliation.server";
 const at = "2026-01-01T12:00:00.000Z";
 function event(kind: "created" | "paid", id = "one", overrides: Record<string, unknown> = {}, eventId = kind + "-" + id): UsdtInboxRow {
@@ -43,6 +44,23 @@ describe("independent USDT provider consultation", () => {
     expect(r.deposits[0]).toMatchObject({state:"terminal_event_unverified",provider:{status:"matched",depositStatus:"expired"}});
     const conflict = correlateUsdtNotifications([created,expired,event("paid")]);
     expect(conflict.deposits[0].issues).toContain("conflicting_terminal_events");
+  });
+  it("returns only sanitized diagnostic categories and never paid on failed GETs", async () => {
+    const rows = [event("created"), event("paid")];
+    for (const [error, expected] of [
+      [new BlackPixCryptoReadError("timeout"), {status:"unavailable",httpStatus:null,reason:"timeout"}],
+      [new BlackPixCryptoReadError("redirect",302), {status:"unavailable",httpStatus:302,reason:"redirect"}],
+      [new BlackPixCryptoReadError("invalid_response",200), {status:"unavailable",httpStatus:200,reason:"invalid_response"}],
+      [new BlackPixApiError(401), {status:"rejected",httpStatus:401,reason:null}],
+      [new BlackPixApiError(404), {status:"not_found",httpStatus:404,reason:null}],
+      [new BlackPixApiError(503), {status:"unavailable",httpStatus:503,reason:null}],
+      [new Error("private details"), {status:"unavailable",httpStatus:null,reason:"unknown"}],
+    ] as const) {
+      const r = await reconcileUsdtWithProvider(rows,false,async()=>{throw error;});
+      expect(r.deposits[0].provider).toMatchObject({...expected,depositStatus:null});
+      expect(r.deposits[0].state).toBe("review_required");
+      expect(JSON.stringify(r)).not.toContain("private details");
+    }
   });
   it("never queries conflicted evidence or claims a success on provider failure", async () => {
     const lookup = vi.fn(async()=>{throw new Error("network");});
