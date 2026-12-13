@@ -198,6 +198,16 @@ function BlackPixDiagnostics() {
               })[connection.provider.status]}{connection.provider.httpStatus !== null ? " (HTTP " + connection.provider.httpStatus + ")" : ""}.</p>
               <p>Banco BlackPix: {connection.databaseAvailable ? "Acessível" : "Indisponível"}.</p>
               {connection.inboxCount !== null && <p>Avisos armazenados: {connection.inboxCount} · Pendentes: {connection.pendingCount}</p>}
+              {connection.orderAudit?.state === "not_linked" && <p>Depósito sem pedido OCTA vinculado; conciliação não comprovada.</p>}
+              {connection.orderAudit?.state === "unavailable" && <p>Não foi possível auditar o pedido vinculado.</p>}
+              {connection.orderAudit?.state === "checked" && <section className="mt-3 space-y-1 border-t border-border pt-3">
+                <h3 className="font-medium">Homologação do depósito existente</h3>
+                <p>Valor do pedido: {(connection.orderAudit.amountCents / 100).toLocaleString("pt-BR", {style:"currency",currency:"BRL"})}</p>
+                <p>Status local: {connection.orderAudit.orderStatus}</p>
+                <p>Conciliação na API: {({paid:"Pagamento confirmado pelo provedor",pending:"Pagamento ainda não confirmado",mismatch:"Dados ou valor divergentes",invalid_provider_response:"Resposta inválida"})[connection.orderAudit.providerOutcome]}</p>
+                <p>Pix Copia e Cola: {({valid_amount_embedded:"BR Code e valor compatíveis",valid_dynamic_amount_external:"BR Code dinâmico íntegro; valor consultado na API",invalid:"Código inválido",amount_mismatch:"Valor divergente",not_returned:"Código não retornado pela consulta"})[connection.orderAudit.qr]}</p>
+                <p className="text-muted-foreground">Consulta sem alteração de status; aviso HTTP 200 não comprova pagamento.</p>
+              </section>}
             </div>}
           </section>
         )}

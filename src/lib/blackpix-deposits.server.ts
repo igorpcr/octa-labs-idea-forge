@@ -3,6 +3,8 @@
  * No public checkout route is enabled until order persistence and webhook event
  * schemas are confirmed.
  */
+import { validatePixCopyPasteCode } from "./blackpix-pix-code.server";
+
 const BASE_URL = "https://blackpix.site/api/integrations/v1";
 export type PixDeposit = {
   id: string;
@@ -41,7 +43,7 @@ function depositResponse(value: unknown): PixDepositResponse {
   const deposit = d as Record<string, unknown>;
   if (
     typeof deposit['id'] !== "string" || !deposit['id'] ||
-    typeof deposit['requestId'] !== "string" ||
+    typeof deposit['requestId'] !== "string" || !deposit['requestId'] ||
     typeof deposit['status'] !== "string" ||
     !Number.isSafeInteger(deposit['amountCents']) ||
     typeof deposit['pixCopyPasteCode'] !== "string" ||
@@ -77,7 +79,12 @@ export async function createPixDeposit(
     headers: { "Content-Type": "application/json", "Idempotency-Key": input.idempotencyKey },
     body: JSON.stringify({ amountCents: input.amountCents, description: input.description }),
   }, fetcher);
-  return depositResponse(result);
+  const parsed = depositResponse(result);
+  const deposit = parsed.deposit;
+  const qr = validatePixCopyPasteCode(deposit.pixCopyPasteCode, input.amountCents);
+  if (deposit.amountCents !== input.amountCents || deposit.description !== input.description ||
+      qr === "invalid" || qr === "amount_mismatch") throw new Error("Invalid or mismatching Pix charge");
+  return parsed;
 }
 export async function getPixDeposit(id: string, fetcher: typeof fetch = fetch): Promise<unknown> {
   if (!id.trim() || id.includes("/") || id.includes("?") || id.includes("#")) throw new Error("Invalid deposit id");

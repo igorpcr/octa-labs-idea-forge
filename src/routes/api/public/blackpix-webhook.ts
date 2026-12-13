@@ -14,7 +14,10 @@ async function receive(request: Request): Promise<Response> {
     reconcile: async () => {
       const { reconcilePendingPixOrders } = await import("@/lib/blackpix-order-reconciliation.server");
       const result = await reconcilePendingPixOrders(5);
-      if (result.failed) console.error("[blackpix_webhook] reconciliation_incomplete", { failed: result.failed });
+      if (result.failed) {
+        console.error("[blackpix_webhook] reconciliation_incomplete", { failed: result.failed });
+        throw new Error("Reconciliation incomplete");
+      }
     },
   });
 }
