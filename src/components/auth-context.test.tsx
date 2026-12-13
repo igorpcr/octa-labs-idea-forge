@@ -14,7 +14,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         mocks.callback = callback;
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
-      getUser: async () => ({ data: { user: null } }),
+      getSession: async () => ({ data: { session: null }, error: null }),
     },
   },
 }));
@@ -45,6 +45,8 @@ async function mount() {
 async function emit(event: string, value: unknown = session) {
   await act(async () => {
     mocks.callback?.(event, value);
+    // Effects are intentionally deferred until the Supabase callback releases its lock.
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
   });
 }
 describe("Account analytics", () => {
