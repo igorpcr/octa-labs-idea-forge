@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BlackPixApiError, createPixDeposit, getPixDeposit } from "./blackpix-deposits.server";
+import { BlackPixApiError, createPixDeposit, getBlackPixAccount, getPixDeposit } from "./blackpix-deposits.server";
 
 const key = "3f1c2a4e-9b7d-4c61-8e2f-5a6b7c8d9e0f";
 const deposit = {
@@ -39,6 +39,17 @@ describe("BlackPix deposit client", () => {
     process.env["BLACKPIX_API_KEY"] = "bpx_live_test_only";
     const fetcher = vi.fn(async () => new Response(null, { status: 503 }));
     await expect(createPixDeposit({ amountCents: 19700, description: "Pedido", idempotencyKey: key }, fetcher as typeof fetch)).rejects.toMatchObject({ status: 503, name: "BlackPixApiError" });
+  });
+  it("queries the documented account endpoint with GET and no body", async () => {
+    process.env["BLACKPIX_API_KEY"] = "bpx_live_test_only";
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ account: { id: "test" } }));
+    await getBlackPixAccount(fetcher as typeof fetch);
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith("https://blackpix.site/api/integrations/v1/account", expect.objectContaining({
+      method: "GET", headers: { Authorization: "Bearer bpx_live_test_only" },
+    }));
+    expect(fetcher.mock.calls[0]?.[1]?.body).toBeUndefined();
+    await expect(getBlackPixAccount(vi.fn(async () => new Response(null, { status: 401 })) as typeof fetch)).rejects.toMatchObject({ status: 401 });
+    await expect(getBlackPixAccount(vi.fn(async () => new Response(null, { status: 204 })) as typeof fetch)).rejects.toMatchObject({ status: 204 });
   });
   it("queries a deposit using the documented route", async () => {
     process.env["BLACKPIX_API_KEY"] = "bpx_live_test_only";
