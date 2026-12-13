@@ -16,6 +16,7 @@ type SessionObserver = {
 export function observeAuthSession(auth: AuthSource, observer: SessionObserver, timeoutMs = 15000) {
   let active = true;
   let revision = 0;
+  let effectRevision = 0;
   let initialEventSeen = false;
   let subsequentEventSeen = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -33,16 +34,19 @@ export function observeAuthSession(auth: AuthSource, observer: SessionObserver, 
       if (subsequentEventSeen || (!fallback && initialEventSeen)) return;
       if (!fallback) initialEventSeen = true;
     } else subsequentEventSeen = true;
-    const eventRevision = ++revision;
+    ++revision;
     clearTimeout(timeout);
     try {
       observer.onState(event, session);
     } catch {
       defer(observer.onUnavailable);
     }
+    // Refresh updates the session but must not cancel a pending login/navigation.
+    if (event === "TOKEN_REFRESHED") return;
+    const eventRevision = ++effectRevision;
     // Do not let any non-essential side effect reject the auth SDK operation.
     defer(() => {
-      if (eventRevision !== revision) return;
+      if (eventRevision !== effectRevision) return;
       void Promise.resolve().then(() => observer.onEffects(event, session)).catch(() => {});
     });
   }
