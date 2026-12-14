@@ -29,6 +29,12 @@ export const listBlackPixReceipts = createServerFn({ method: "GET" })
       .maybeSingle();
     return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
       const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");
+      if (process.env["OCTA_STAGE_ADMIN_RPC"] === "enabled") {
+        if (process.env["SUPABASE_URL"] !== "https://uwxkqxogymsrmytoklaz.supabase.co") throw new Error("stage_mismatch");
+        const result = await context.supabase.rpc("octa_stage_admin", { p_mode: "receipts" });
+        if (result.error || !Array.isArray(result.data)) return { receipts: [], error: "Não foi possível carregar o histórico de avisos." };
+        return { receipts: parseBlackPixReceipts(result.data), error: null };
+      }
       const supabaseAdmin = getBlackPixSupabaseAdmin();
       const { data, error: readError } = await supabaseAdmin
         .from("blackpix_webhook_receipts")
@@ -129,6 +135,14 @@ export const checkBlackPixRuntime = createServerFn({ method: "POST" })
       let pendingCount: number | null = null;
       let databaseAvailable = false;
       const depositId = data.depositId || undefined;
+      if (process.env["OCTA_STAGE_ADMIN_RPC"] === "enabled") {
+        if (process.env["SUPABASE_URL"] !== "https://uwxkqxogymsrmytoklaz.supabase.co") throw new Error("stage_mismatch");
+        const result = await context.supabase.rpc("octa_stage_admin", { p_mode: "summary" });
+        const counts = z.object({ inbox: z.number().int().nonnegative(), pending: z.number().int().nonnegative() }).safeParse(result.data);
+        const ok = !result.error && counts.success;
+        return { provider: await checkBlackPixConnection(depositId), databaseAvailable: ok,
+          inboxCount: ok ? counts.data.inbox : null, pendingCount: ok ? counts.data.pending : null, orderAudit: null };
+      }
       try {
         const db = getBlackPixSupabaseAdmin();
         const [inbox, pending, orders] = await Promise.all([

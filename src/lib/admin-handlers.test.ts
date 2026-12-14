@@ -62,3 +62,46 @@ describe("Administrative server handlers", () => {
     expect(operations.pix).not.toHaveBeenCalled();
   });
 });
+
+it("uses only the session RPC for staging and rejects a different project or an invalid draft", async () => {
+  vi.clearAllMocks();
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: async () => ({ data: { role: "admin" }, error: null }),
+  };
+  const rpc = vi.fn();
+  const context = {
+    supabase: { from: () => query, rpc },
+    userId: "verified-id",
+    claims: { aal: "aal2" },
+  };
+  const key = crypto.randomUUID();
+  const run = () =>
+    (executeAdminDemoCheckout as unknown as (args: object) => Promise<unknown>)({
+      context,
+      data: { key },
+    });
+  try {
+    vi.stubEnv("OCTA_STAGE_ADMIN_RPC", "enabled");
+    vi.stubEnv("SUPABASE_URL", "https://other.supabase.co");
+    await expect(run()).rejects.toThrow("stage_mismatch");
+    expect(rpc).not.toHaveBeenCalled();
+    vi.stubEnv("SUPABASE_URL", "https://uwxkqxogymsrmytoklaz.supabase.co");
+    const draft = {
+      orderId: crypto.randomUUID(),
+      created: true,
+      totalCents: 10000,
+      shippingPending: true,
+    };
+    rpc
+      .mockResolvedValueOnce({ data: draft })
+      .mockResolvedValueOnce({ data: { ...draft, totalCents: 1 } });
+    await expect(run()).resolves.toEqual({ status: 200, ...draft });
+    expect(rpc).toHaveBeenCalledWith("octa_stage_admin", { p_mode: "demo", p_key: key });
+    await expect(run()).resolves.toMatchObject({ status: 503 });
+    expect(operations.checkout).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

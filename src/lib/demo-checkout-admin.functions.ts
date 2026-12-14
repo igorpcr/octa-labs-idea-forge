@@ -10,6 +10,15 @@ export const executeAdminDemoCheckout = createServerFn({ method: "POST" })
     const { data: role, error } = await context.supabase.from("user_roles")
       .select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle();
     if (!checkedAdminAuthorization({ data: role, error }, context.claims)) return { status: 403, error: "Acesso restrito a administradores." };
+    if (process.env["OCTA_STAGE_ADMIN_RPC"] === "enabled") {
+      if (process.env["SUPABASE_URL"] !== "https://uwxkqxogymsrmytoklaz.supabase.co") throw new Error("stage_mismatch");
+      const result = await context.supabase.rpc("octa_stage_admin", { p_mode: "demo", p_key: data.key });
+      const parsed = z.object({
+        orderId: z.string().uuid(), created: z.boolean(), totalCents: z.literal(10000), shippingPending: z.literal(true),
+      }).strict().safeParse(result.data);
+      if (result.error || !parsed.success) return { status: 503, error: "Não foi possível validar o pedido demonstrativo." };
+      return { status: 200, ...parsed.data };
+    }
     // Use server-only external DB credentials after the local JWT/RLS role check.
     // Never forward the Lovable Cloud user JWT to a different Supabase tenant.
     const { getBlackPixSupabaseAdmin } = await import("./blackpix-supabase.server");

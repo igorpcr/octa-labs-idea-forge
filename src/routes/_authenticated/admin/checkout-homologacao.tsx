@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_authenticated/admin/checkout-homologacao
   head: () => ({ meta: [{ title: "Homologação de checkout — OCTA Labs" }, { name: "description", content: "Verificação administrativa do checkout demonstrativo OCTA Labs, sem pagamentos." }, { property: "og:title", content: "Homologação de checkout — OCTA Labs" }, { property: "og:description", content: "Verificação administrativa do checkout demonstrativo OCTA Labs, sem pagamentos." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex, nofollow" }] }),
   component: CheckoutHomologacao,
 });
-type Attempt = { status: number; orderId?: string | undefined; created?: boolean | undefined; totalCents?: number | undefined; error?: string | undefined };
+type Attempt = { shippingPending?: boolean; status: number; orderId?: string | undefined; created?: boolean | undefined; totalCents?: number | undefined; error?: string | undefined };
 function CheckoutHomologacao() {
   return <AdminAccessBoundary><CheckoutHomologacaoContent /></AdminAccessBoundary>;
 }
@@ -46,7 +46,7 @@ function CheckoutHomologacaoContent() {
       <p>Primeira chamada: HTTP {result.first.status}; created={String(result.first.created)}; {result.first.error ?? ""}</p>
       <p>Segunda chamada: HTTP {result.second.status}; created={String(result.second.created)}; {result.second.error ?? ""}</p>
       {result.first.orderId && <p>Pedido: {result.first.orderId}</p>}
-      {result.first.totalCents !== undefined && <p>Total: {(result.first.totalCents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>}
+      {result.first.totalCents !== undefined && <p>{result.first.shippingPending ? "Subtotal demonstrativo (frete pendente)" : "Total"} {(result.first.totalCents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>}
     </section>}
   </main>;
 }

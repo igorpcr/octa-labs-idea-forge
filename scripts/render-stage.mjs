@@ -9,6 +9,7 @@ if (url !== "https://uwxkqxogymsrmytoklaz.supabase.co" || !key || key.startsWith
   throw Error("Configuração de homologação inválida");
 }
 for (const [name, value] of Object.entries({
+  OCTA_STAGE_ADMIN_RPC: "enabled",
   SUPABASE_URL: url,
   SUPABASE_PUBLISHABLE_KEY: key,
   VITE_SUPABASE_URL: url,
