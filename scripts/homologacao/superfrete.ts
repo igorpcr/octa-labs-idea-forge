@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const ORIGIN_CEP = "33239210";
 const PARCEL = { height: 10, width: 15, length: 20, weight: 1 };
-const API = "https://api.superfrete.com/api/v0/calculator";
+const API = "https://sandbox.superfrete.com/api/v0/calculator";
 const reply = (status: number, body: unknown) =>
   Response.json(body, {
     status,

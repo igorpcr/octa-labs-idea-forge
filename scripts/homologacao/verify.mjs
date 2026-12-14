@@ -12,6 +12,7 @@ test("Shipping staging isolation and quote contract", async () => {
   let handler;
   const provider = async (url, options) => {
     calls++;
+    assert.equal(url, "https://sandbox.superfrete.com/api/v0/calculator");
     assert.equal(options.redirect, "error");
     assert.equal(JSON.parse(options.body).to.postal_code, "30130110");
     return Response.json([
