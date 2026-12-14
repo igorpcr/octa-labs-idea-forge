@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAssurance(clientAssurance(session?.access_token));
           setSessionIssue(false);
           setLoading(false);
-          if (event === "PASSWORD_RECOVERY") setRecovery(true);
+          if (event === "PASSWORD_RECOVERY" && account) setRecovery(true);
           else if (event === "SIGNED_OUT" || !account || accountChanged) setRecovery(false);
         },
         async onEffects(event, session) {
@@ -85,6 +85,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
   }, [queryClient, router]);
+  // Supabase can return to the site root. Leave navigation outside the auth lock.
+  useEffect(() => {
+    if (recovery && user && window.location.pathname !== "/reset-password") {
+      void navigate({ to: "/reset-password", replace: true });
+    }
+  }, [recovery, user, navigate]);
   const signOut = async () => {
     await clearAndSignOut(queryClient, () => supabase.auth.signOut(), () => navigate({ to: "/auth", replace: true }));
   };

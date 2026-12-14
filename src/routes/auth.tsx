@@ -1,3 +1,4 @@
+import { AccountPassword } from "@/components/account-password";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle, LogIn, Mail, ShieldCheck } from "lucide-react";
@@ -98,6 +99,9 @@ function AuthPage() {
       <h1 className="mt-4 text-3xl font-semibold">{user ? "Minha conta" : mode === "signup" ? "Criar conta" : mode === "forgot" ? "Recuperar senha" : "Entrar"}</h1>
       {loading ? <p role="status" className="mt-8 text-muted-foreground">Verificando acesso…</p> : user ? <section className="mt-8 space-y-5">
         <p className="break-words text-muted-foreground">{user.email}</p>
+        <details key={user.id}><summary className="cursor-pointer font-medium">Alterar senha</summary>
+          <AccountPassword accountId={user.id} requireRecovery={false} />
+        </details>
         <AdminAccessBoundary compact><AdminNavigation /><AdminMfaPanel mode="manage" /></AdminAccessBoundary>
         <Button variant="outline" className="w-full" disabled={busy} onClick={() => { setBusy(true); void signOut().catch(() => setError("Não foi possível sair. Tente novamente.")).finally(() => setBusy(false)); }}>Sair da conta</Button>
       </section> : <>
