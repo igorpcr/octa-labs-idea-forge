@@ -16,6 +16,9 @@ export const askOctaSupport = createServerFn({ method: "POST" })
         sources: [],
         error: null,
       };
+    if (import.meta.env.MODE === "standalone") {
+      return { ...safeSupportAnswer(null), error: null };
+    }
     const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     try {
       const stream = await streamResponse({

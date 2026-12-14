@@ -1,0 +1,33 @@
+# Octa Labs em Node
+
+A configuração padrão continua disponível para o Lovable. O modo standalone usa Vite, TanStack Start e Nitro com o preset node-server. O Codex trabalha no GitHub. A hospedagem precisa de um processo Node persistente.
+
+## Validar a versão
+
+Use Node 24 e Bun 1.4.5, versões usadas na validação local.
+
+```sh
+bun install --frozen-lockfile
+npm test
+node_modules/.bin/tsc --noEmit
+npm run build
+npm run build:node
+npm run smoke:node
+```
+
+Cada build substitui .output. Para publicar em Node, execute o build Node por último. Copie apenas .output para o servidor e execute `node .output/server/index.mjs`. Use PORT e HOST definidos pelo provedor, HTTPS e domínio de homologação isolado. O teste local abre a porta 34819 e verifica seis respostas HTML. A página administrativa entrega apenas a estrutura inicial. O teste não comprova acesso administrativo.
+
+## Configuração
+
+- No build, defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY do destino validado. O arquivo .env versionado aponta ao Lovable Cloud. Verifique a origem antes de usar dados reais.
+- No servidor, forneça SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY correspondentes. Segredos administrativos, BlackPix, conciliação e OCTA_SUPABASE_* devem ficar no cofre do provedor. Nunca coloque segredos em VITE_* ou no Git.
+- O modo Node mantém e-mail e senha. Só defina VITE_GOOGLE_ENABLED=true após configurar o Google no Supabase e autorizar os retornos HTTPS para /, /admin/blackpix e /admin/checkout-homologacao. Confira recuperação de senha, cadastro, MFA e contas vinculadas antes de migrar.
+- O login Lovable fica oculto. O suporte oferece encaminhamento manual ao WhatsApp e a análise BlackPix por IA fica indisponível. O build padrão mantém o comportamento anterior. Revisar tarefas agendadas, eventos, CSS e referências visuais do Lovable antes da desativação.
+
+## Conferência dos ambientes
+
+Na inspeção de metadados, o Lovable Cloud tinha user_roles e blackpix_webhook_receipts no esquema public. A homologação indicada em .env.homologation tinha cinco tabelas públicas. As sete tinham RLS ativa. Isso não comprova equivalência das políticas ou dos dados. Confirmar separadamente o destino de OCTA_SUPABASE_URL no servidor e os identificadores de usuários. Não aplicar migrações de um ambiente ao outro sem backup, teste de restauração e comparação de esquemas, funções, permissões e identidades.
+
+## Publicação e retorno
+
+Antes de alterar DNS, validar em homologação os fluxos de visitante, cliente e administrador com MFA, catálogo, frete, suporte, callbacks e webhooks de teste. Manter o checkout bloqueado e evitar dois consumidores dos eventos reais. Registrar os destinos DNS e callbacks anteriores. Em falha, restaurar os destinos anteriores e interromper o novo serviço. Preservar o histórico e a publicação Lovable até a conciliação dos eventos.

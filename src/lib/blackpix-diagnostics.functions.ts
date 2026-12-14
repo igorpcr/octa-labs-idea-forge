@@ -53,6 +53,9 @@ export const analyzeBlackPix = createServerFn({ method: "POST" })
       .eq("role", "admin")
       .maybeSingle();
     return withAdminAccess(checkedAdminAuthorization({ data: role, error }, context.claims), async () => {
+      if (import.meta.env.MODE === "standalone") {
+        return { text: null, error: "Análise por IA indisponível neste ambiente." };
+      }
       const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
       try {
         const response = await generateResponse({
