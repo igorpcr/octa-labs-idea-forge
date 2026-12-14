@@ -22,7 +22,7 @@ Cada build substitui .output. Para publicar em Node, execute o build Node por ú
 - No build, defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY do destino validado. O arquivo .env versionado aponta ao Lovable Cloud. Verifique a origem antes de usar dados reais.
 - No servidor, forneça SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY correspondentes. Segredos administrativos, BlackPix, conciliação e OCTA_SUPABASE_* devem ficar no cofre do provedor. Nunca coloque segredos em VITE_* ou no Git.
 - O modo Node mantém e-mail e senha. Só defina VITE_GOOGLE_ENABLED=true após configurar o Google no Supabase e autorizar os retornos HTTPS para /, /admin/blackpix e /admin/checkout-homologacao. Confira recuperação de senha, cadastro, MFA e contas vinculadas antes de migrar.
-- O login Lovable fica oculto. O suporte oferece encaminhamento manual ao WhatsApp e a análise BlackPix por IA fica indisponível. O build padrão mantém o comportamento anterior. Revisar tarefas agendadas, eventos, CSS e referências visuais do Lovable antes da desativação.
+- O login Lovable fica oculto. Sem a configuração da OpenAI, o suporte oferece encaminhamento manual ao WhatsApp e a análise BlackPix por IA fica indisponível. O build padrão mantém o comportamento anterior. Revisar tarefas agendadas, eventos, CSS e referências visuais do Lovable antes da desativação.
 
 ## Conferência dos ambientes
 
@@ -31,3 +31,11 @@ Na inspeção de metadados, o Lovable Cloud tinha user_roles e blackpix_webhook_
 ## Publicação e retorno
 
 Antes de alterar DNS, validar em homologação os fluxos de visitante, cliente e administrador com MFA, catálogo, frete, suporte, callbacks e webhooks de teste. Manter o checkout bloqueado e evitar dois consumidores dos eventos reais. Registrar os destinos DNS e callbacks anteriores. Em falha, restaurar os destinos anteriores e interromper o novo serviço. Preservar o histórico e a publicação Lovable até a conciliação dos eventos.
+
+## Render em homologação
+
+No painel Render, crie um Blueprint conectado a este repositório e selecione a branch codex/transferencia-8da6794 para ler render.yaml. Confira o plano gratuito e o destino antes de aplicar. A publicação automática está desligada. A URL de teste será pública. Não direcione o domínio oficial ou webhooks financeiros para ela.
+
+O script scripts/render-stage.mjs usa .env.homologation, fixa o projeto Supabase de testes e rejeita configurações divergentes ou credenciais de pagamento. Para reproduzir, rode o comando buildCommand do render.yaml, depois node scripts/render-stage.mjs start. A rota /sobre verifica a disponibilidade HTTP. Teste separadamente a autenticação com contas de homologação.
+
+Para ativar IA opcionalmente, configure OPENAI_API_KEY e OCTA_OPENAI_MODEL apenas no servidor, com modelo compatível com Responses e saída estruturada. A integração envia mensagens de usuário ao provedor no suporte e somente status e descrição padronizada no diagnóstico. Use dados fictícios em homologação. Sem chave ou modelo, nenhum pedido é enviado. Verifique políticas de privacidade e limites de gastos antes de habilitar o serviço. Não informe chaves pelo chat.
