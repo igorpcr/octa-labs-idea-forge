@@ -66,7 +66,26 @@ export const Route = createFileRoute("/api/public/superfrete-quote")({
         if (lines.length !== 1 || lines[0]?.quantity !== 1)
           return respond(422, { error: "manual_shipping_review_required" });
         const base = process.env["SUPABASE_URL"];
-        const secret = process.env["OCTA_SUPABASE_FUNCTION_JWT"];
+        const stage = base === "https://uwxkqxogymsrmytoklaz.supabase.co";
+        const secret = stage
+          ? process.env["STAGE_SHIPPING_ANON_JWT"]
+          : process.env["OCTA_SUPABASE_FUNCTION_JWT"];
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (stage) {
+          const key = process.env["STAGE_SHIPPING_PROXY_KEY"];
+          if (!key || key.length < 32 || !secret)
+            return respond(503, { error: "shipping_proxy_not_configured" });
+          try {
+            // Configuration check only. The Supabase gateway verifies the signature.
+            const claims = JSON.parse(
+              atob(secret.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")),
+            );
+            if (claims.role !== "anon" || claims.ref !== "uwxkqxogymsrmytoklaz") throw Error();
+          } catch {
+            return respond(503, { error: "shipping_proxy_not_configured" });
+          }
+          headers["x-octa-shipping-key"] = key;
+        }
         if (!base || !secret) return respond(503, { error: "shipping_proxy_not_configured" });
         const url = new URL("/functions/v1/octa-superfrete-quote", base);
         if (url.protocol !== "https:" || !url.hostname.endsWith(".supabase.co"))
@@ -76,7 +95,7 @@ export const Route = createFileRoute("/api/public/superfrete-quote")({
             method: "POST",
             redirect: "error",
             signal: AbortSignal.timeout(10000),
-            headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+            headers: { ...headers, Authorization: `Bearer ${secret}` },
             body: JSON.stringify({ destinationCep, eligible: true }),
           });
           if (!upstream.ok) return respond(502, { error: "shipping_quote_unavailable" });
