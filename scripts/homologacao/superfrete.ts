@@ -20,9 +20,6 @@ Deno.serve(async (request: Request) => {
   // Staging only. The gateway also checks the JWT. Never trust eligible from a public client.
   if (Deno.env.get("SUPABASE_URL") !== "https://uwxkqxogymsrmytoklaz.supabase.co")
     return reply(503, { error: "wrong_environment" });
-  const key = Deno.env.get("STAGE_SHIPPING_PROXY_KEY");
-  if (!key || key.length < 32) return reply(503, { error: "shipping_not_configured" });
-  if (request.headers.get("x-octa-shipping-key") !== key) return reply(403, { error: "forbidden" });
   if (request.method !== "POST") return reply(405, { error: "method_not_allowed" });
   if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")
     return reply(415, { error: "invalid_content_type" });
@@ -42,19 +39,56 @@ Deno.serve(async (request: Request) => {
   } catch {
     return reply(400, { error: "invalid_json" });
   }
-  if (
-    !data ||
-    typeof data !== "object" ||
-    Array.isArray(data) ||
-    Object.keys(data).some((k) => k !== "destinationCep" && k !== "eligible") ||
-    (data as Record<string, unknown>).eligible !== true
-  )
-    return reply(422, { error: "manual_shipping_review_required" });
-  const cep = (data as Record<string, unknown>).destinationCep;
-  if (typeof cep !== "string" || !/^[0-9]{5}-?[0-9]{3}$/.test(cep))
-    return reply(422, { error: "invalid_destination_cep" });
+  const demo =
+    data &&
+    typeof data === "object" &&
+    Object.keys(data).length === 1 &&
+    (data as Record<string, unknown>).mode === "admin_demo";
+  let cep = "30130110";
+  if (demo) {
+    const authorization = request.headers.get("authorization");
+    const apikey = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!authorization?.startsWith("Bearer ") || !apikey) return reply(403, { error: "forbidden" });
+    // Recheck the caller's admin role and AAL2 inside Postgres. Fixed parcel and CEP only.
+    try {
+      const check = await fetch(
+        "https://uwxkqxogymsrmytoklaz.supabase.co/rest/v1/rpc/octa_stage_admin",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(4000),
+          headers: { authorization, apikey, "Content-Type": "application/json" },
+          body: JSON.stringify({ p_mode: "summary" }),
+        },
+      );
+      if (!check.ok || !Number.isSafeInteger((await check.json())?.inbox))
+        return reply(403, { error: "forbidden" });
+    } catch {
+      return reply(503, { error: "verification_unavailable" });
+    }
+  } else {
+    const key = Deno.env.get("STAGE_SHIPPING_PROXY_KEY");
+    if (!key || key.length < 32) return reply(503, { error: "shipping_not_configured" });
+    if (request.headers.get("x-octa-shipping-key") !== key)
+      return reply(403, { error: "forbidden" });
+    if (
+      !data ||
+      typeof data !== "object" ||
+      Array.isArray(data) ||
+      Object.keys(data).some((k) => k !== "destinationCep" && k !== "eligible") ||
+      (data as Record<string, unknown>).eligible !== true
+    )
+      return reply(422, { error: "manual_shipping_review_required" });
+    const inputCep = (data as Record<string, unknown>).destinationCep;
+    if (typeof inputCep !== "string" || !/^[0-9]{5}-?[0-9]{3}$/.test(inputCep))
+      return reply(422, { error: "invalid_destination_cep" });
+    cep = inputCep;
+  }
   const token = Deno.env.get("STAGE_SUPERFRETE_API_TOKEN");
-  if (!token) return reply(503, { error: "shipping_not_configured" });
+  if (!token)
+    return demo
+      ? reply(200, { state: "missing_sandbox_token", paymentAvailable: false })
+      : reply(503, { error: "shipping_not_configured" });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {

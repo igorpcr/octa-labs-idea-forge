@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { executeAdminDemoCheckout } from "@/lib/demo-checkout-admin.functions";
+import { executeAdminDemoCheckout, checkStageShipping } from "@/lib/demo-checkout-admin.functions";
 import { AdminAccessBoundary } from "@/components/admin-access-boundary";
 import { AdminNavigation } from "@/components/admin-navigation";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,16 @@ function CheckoutHomologacao() {
   return <AdminAccessBoundary><CheckoutHomologacaoContent /></AdminAccessBoundary>;
 }
 function CheckoutHomologacaoContent() {
+  const quote = useServerFn(checkStageShipping);
+  const [shipping, setShipping] = useState("");
+  const [quoting, setQuoting] = useState(false);
+  async function checkShipping() {
+    setQuoting(true);
+    setShipping("");
+    try { setShipping(await quote()); }
+    catch { setShipping("Não foi possível consultar o sandbox. Confira a sessão e a configuração de homologação."); }
+    finally { setQuoting(false); }
+  }
   const runDemo = useServerFn(executeAdminDemoCheckout);
   const attempt = (key: string): Promise<Attempt> => runDemo({ data: { key } });
   const [busy, setBusy] = useState(false);
@@ -48,5 +58,15 @@ function CheckoutHomologacaoContent() {
       {result.first.orderId && <p>Pedido: {result.first.orderId}</p>}
       {result.first.totalCents !== undefined && <p>{result.first.shippingPending ? "Subtotal demonstrativo (frete pendente)" : "Total"} {(result.first.totalCents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>}
     </section>}
+    {import.meta.env["VITE_SUPABASE_URL"] === "https://uwxkqxogymsrmytoklaz.supabase.co" && (
+      <section className="space-y-3 border-t pt-5">
+        <h2 className="font-semibold">SuperFrete · Ambiente de testes</h2>
+        <p>Simulação de 33239-210 para 30130-110 com caixa de 20 × 15 × 10 cm e 1 kg. A consulta não altera o pedido nem emite etiqueta.</p>
+        <Button type="button" variant="outline" disabled={quoting} onClick={() => void checkShipping()}>
+          {quoting ? "Consultando…" : "Consultar PAC e SEDEX"}
+        </Button>
+        <p role="status">{shipping}</p>
+      </section>
+    )}
   </main>;
 }

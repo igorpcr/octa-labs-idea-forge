@@ -53,3 +53,32 @@ export const executeAdminDemoCheckout = createServerFn({ method: "POST" })
       });
     } catch { return { status: 503, error: "Homologação temporariamente indisponível." }; }
   });
+
+export const checkStageShipping = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    if (process.env["OCTA_STAGE_ADMIN_RPC"] !== "enabled" ||
+        process.env["SUPABASE_URL"] !== "https://uwxkqxogymsrmytoklaz.supabase.co") {
+      throw new Error("stage_only");
+    }
+    const role = await context.supabase.from("user_roles").select("role")
+      .eq("user_id", context.userId).eq("role", "admin").maybeSingle();
+    if (!checkedAdminAuthorization(role, context.claims)) throw new Error("forbidden");
+    const result = await context.supabase.functions.invoke("octa-superfrete-quote", {
+      body: { mode: "admin_demo" },
+    });
+    if (result.error) throw new Error("shipping_unavailable");
+    if (result.data?.state === "missing_sandbox_token") return "Token de testes do SuperFrete ausente no Supabase.";
+    const quote = z.object({
+      originCep: z.literal("33239210"), destinationCep: z.literal("30130110"), paymentAvailable: z.literal(false),
+      rates: z.array(z.object({
+        serviceId: z.union([z.literal(1), z.literal(2)]),
+        priceCents: z.number().int().positive().safe(),
+        deliveryDays: z.number().int().positive().safe(),
+      })).max(2),
+    }).parse(result.data);
+    return quote.rates.map(rate => {
+      const price = (rate.priceCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      return [rate.serviceId === 1 ? "PAC" : "SEDEX", price, rate.deliveryDays + (rate.deliveryDays === 1 ? " dia" : " dias")].join(" · ");
+    }).join(" / ") || "O sandbox não retornou opções para esse trecho.";
+  });

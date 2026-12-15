@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeAdminDemoCheckout } from "./demo-checkout-admin.functions";
+import { executeAdminDemoCheckout, checkStageShipping } from "./demo-checkout-admin.functions";
 import { pixHomologation } from "./blackpix-homologation.functions";
 
 // Exercise the real handlers after the middleware has supplied a verified identity.
@@ -101,6 +101,48 @@ it("uses only the session RPC for staging and rejects a different project or an 
     expect(rpc).toHaveBeenCalledWith("octa_stage_admin", { p_mode: "demo", p_key: key });
     await expect(run()).resolves.toMatchObject({ status: 503 });
     expect(operations.checkout).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("limits the sandbox quote to an MFA admin on the staging project", async () => {
+  const invoke = vi.fn();
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn(),
+  };
+  const context = {
+    userId: "test",
+    claims: { aal: "aal1" },
+    supabase: { from: () => query, functions: { invoke } },
+  };
+  const run = () => (checkStageShipping as unknown as (x: object) => Promise<string>)({ context });
+  try {
+    vi.stubEnv("OCTA_STAGE_ADMIN_RPC", "enabled");
+    vi.stubEnv("SUPABASE_URL", "https://other.supabase.co");
+    await expect(run()).rejects.toThrow("stage_only");
+    vi.stubEnv("SUPABASE_URL", "https://uwxkqxogymsrmytoklaz.supabase.co");
+    query.maybeSingle.mockResolvedValue({ data: { role: "admin" }, error: null });
+    await expect(run()).rejects.toThrow("forbidden");
+    context.claims.aal = "aal2";
+    query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    await expect(run()).rejects.toThrow("forbidden");
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValueOnce({ data: { state: "missing_sandbox_token" } });
+    await expect(run()).resolves.toContain("ausente");
+    const result = {
+      originCep: "33239210",
+      destinationCep: "30130110",
+      paymentAvailable: false,
+      rates: [{ serviceId: 2, priceCents: 1432, deliveryDays: 1 }],
+    };
+    invoke.mockResolvedValueOnce({ data: result });
+    await expect(run()).resolves.toContain("14,32");
+    expect(invoke).toHaveBeenCalledWith("octa-superfrete-quote", { body: { mode: "admin_demo" } });
+    invoke.mockResolvedValueOnce({ data: { ...result, paymentAvailable: true } });
+    await expect(run()).rejects.toThrow();
   } finally {
     vi.unstubAllEnvs();
   }
