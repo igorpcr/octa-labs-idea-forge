@@ -105,3 +105,16 @@ test("admin sandbox requires database approval, only sends a fixed parcel, and n
   assert.equal(data.rates[0].priceCents, 2228);
   assert.equal(calls, 1);
 });
+test("credential diagnostics return fixed categories only", () => {
+  const hint = new Function("Deno", stripTypeScriptTypes(source) + "\nreturn credentialHint;")({ serve() {} });
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const jwt = claims => [encode({alg:"HS256"}), encode(claims), "x".repeat(43)].join(".");
+  assert.equal(hint("STAGE_SUPERFRETE_API_TOKEN"), "variable_name");
+  assert.equal(hint("a".repeat(64)), "possible_digest");
+  assert.equal(hint("eyJ..."), "copy_format");
+  assert.equal(hint("eyJabc"), "malformed");
+  assert.equal(hint(jwt({exp:1})), "expired_claim");
+  assert.equal(hint(jwt({nbf:9999999999})), "future_claim");
+  assert.equal(hint(jwt({}).slice(0,-2)), "signature_length");
+  assert.equal(hint(jwt({})), "jwt_shape_ok");
+});

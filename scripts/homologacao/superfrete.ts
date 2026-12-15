@@ -8,6 +8,28 @@ const reply = (status: number, body: unknown) =>
     status,
     headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
   });
+// Diagnostic only. Never authorize from unverified claims or log credential material.
+function credentialHint(value: string): string {
+  if (value === "STAGE_SUPERFRETE_API_TOKEN") return "variable_name";
+  if (/^[a-f0-9]{64}$/i.test(value)) return "possible_digest";
+  if (/\s|["'…]|\.\.\./.test(value)) return "copy_format";
+  if (!value.startsWith("eyJ")) return "unknown_format";
+  const parts = value.split(".");
+  if (parts.length !== 3 || parts.some(p => !/^[\w-]+$/.test(p))) return "malformed";
+  try {
+    const decode = (s: string) => JSON.parse(atob(s.replace(/-/g, "+").replace(/_/g, "/")));
+    const header = decode(parts[0]);
+    const payload = decode(parts[1]);
+    if (!header?.alg || !payload || typeof payload !== "object") return "malformed";
+    if (header.alg === "HS256" && parts[2].length !== 43) return "signature_length";
+    const now = Date.now() / 1000;
+    if (typeof payload.exp === "number" && payload.exp <= now) return "expired_claim";
+    if (typeof payload.nbf === "number" && payload.nbf > now) return "future_claim";
+    return "jwt_shape_ok";
+  } catch {
+    return "malformed";
+  }
+}
 const validMoney = (v: unknown): number | null => {
   if (typeof v !== "number" && (typeof v !== "string" || !/^[0-9]+(?:[.][0-9]{1,2})?$/.test(v)))
     return null;
@@ -89,6 +111,7 @@ Deno.serve(async (request: Request) => {
     return demo
       ? reply(200, { state: "missing_sandbox_token", paymentAvailable: false })
       : reply(503, { error: "shipping_not_configured" });
+  if (demo) console.info("sandbox_quote_format", credentialHint(token));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), demo ? 20000 : 8000);
   try {
