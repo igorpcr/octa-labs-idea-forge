@@ -17,6 +17,10 @@ export const executeAdminDemoCheckout = createServerFn({ method: "POST" })
         orderId: z.string().uuid(), created: z.boolean(), totalCents: z.literal(10000), shippingPending: z.literal(true),
       }).strict().safeParse(result.data);
       if (result.error || !parsed.success) return { status: 503, error: "Não foi possível validar o pedido demonstrativo." };
+      if (!parsed.data.created) {
+        const { checkDemoPix } = await import("./demo-pix-check.server");
+        return { status: 200, ...parsed.data, checks: checkDemoPix(parsed.data.orderId, parsed.data.totalCents) };
+      }
       return { status: 200, ...parsed.data };
     }
     // Use server-only external DB credentials after the local JWT/RLS role check.

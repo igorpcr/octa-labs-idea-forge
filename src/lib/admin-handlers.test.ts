@@ -100,6 +100,10 @@ it("uses only the session RPC for staging and rejects a different project or an 
     await expect(run()).resolves.toEqual({ status: 200, ...draft });
     expect(rpc).toHaveBeenCalledWith("octa_stage_admin", { p_mode: "demo", p_key: key });
     await expect(run()).resolves.toMatchObject({ status: 503 });
+    rpc.mockResolvedValueOnce({ data: { ...draft, created: false } });
+    await expect(run()).resolves.toMatchObject({
+      status: 200, created: false, checks: Array.from({ length: 7 }, () => ({ passed: true })),
+    });
     expect(operations.checkout).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllEnvs();
