@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
+    "build:node": "vite build --config vite.node.config.ts --mode standalone",
+    "start:node": "node .output/server/index.mjs",
+    "smoke:node": "node scripts/smoke-node.mjs",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",

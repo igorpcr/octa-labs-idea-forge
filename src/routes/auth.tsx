@@ -1,3 +1,5 @@
+import { MyDemoHistory } from "@/components/my-demo-history";
+import { AccountPassword } from "@/components/account-password";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle, LogIn, Mail, ShieldCheck } from "lucide-react";
@@ -11,7 +13,7 @@ import { authFailureMessage, confirmPersistedSession, safeAuthDestination, signu
 import { checkoutHead } from "@/lib/octa-cart";
 import { ImportedHeader, ImportedFooter } from "./index";
 import capturedCSS from "@/styles/site.css?raw";
-import { lovable } from "@/integrations/lovable/index";
+
 import "@lovable.dev/cloud-auth-js/styles.css";
 
 export const Route = createFileRoute("/auth")({
@@ -21,7 +23,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const { user, loading, signOut, sessionIssue } = useAccount();
+  const { user, loading, signOut, sessionIssue, recovery, assurance } = useAccount();
   const { redirect = "/" } = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
@@ -36,6 +38,16 @@ function AuthPage() {
   async function socialSignIn(provider: "google" | "lovable") {
     setBusy(true); setError(null);
     try {
+      if (import.meta.env.MODE === "standalone") {
+        if (provider !== "google") throw new Error("Unsupported provider");
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider,
+          options: { redirectTo: new URL(redirect, window.location.origin).href },
+        });
+        if (error) throw error;
+        return;
+      }
+      const { lovable } = await import("@/integrations/lovable/index");
       const outcome = await lovable.auth.signInWithOAuth(provider, { redirect_uri: `${window.location.origin}/auth?redirect=${encodeURIComponent(redirect)}` });
       if (outcome.error) throw outcome.error;
       const { data } = await supabase.auth.getUser();
@@ -88,6 +100,10 @@ function AuthPage() {
       <h1 className="mt-4 text-3xl font-semibold">{user ? "Minha conta" : mode === "signup" ? "Criar conta" : mode === "forgot" ? "Recuperar senha" : "Entrar"}</h1>
       {loading ? <p role="status" className="mt-8 text-muted-foreground">Verificando acesso…</p> : user ? <section className="mt-8 space-y-5">
         <p className="break-words text-muted-foreground">{user.email}</p>
+        {!sessionIssue && !recovery && import.meta.env["VITE_SUPABASE_URL"] === "https://uwxkqxogymsrmytoklaz.supabase.co" && <MyDemoHistory key={user.id} accountId={user.id} verified={assurance === "aal2"} />}
+        <details key={user.id}><summary className="cursor-pointer font-medium">Alterar senha</summary>
+          <AccountPassword accountId={user.id} requireRecovery={false} />
+        </details>
         <AdminAccessBoundary compact><AdminNavigation /><AdminMfaPanel mode="manage" /></AdminAccessBoundary>
         <Button variant="outline" className="w-full" disabled={busy} onClick={() => { setBusy(true); void signOut().catch(() => setError("Não foi possível sair. Tente novamente.")).finally(() => setBusy(false)); }}>Sair da conta</Button>
       </section> : <>
@@ -99,7 +115,7 @@ function AuthPage() {
           <Button type="submit" className="h-12 w-full" disabled={busy}>{busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : mode === "forgot" ? <Mail /> : <LogIn />}{busy ? "Aguarde…" : mode === "signup" ? "Criar conta" : mode === "forgot" ? "Enviar link de recuperação" : "Entrar"}</Button>
           <Button type="button" variant="link" className="w-full" disabled={busy} onClick={() => changeMode(mode === "forgot" ? "login" : "forgot")}>{mode === "forgot" ? "Voltar para entrar" : "Esqueci minha senha"}</Button>
         </form>
-        {mode !== "forgot" && <div className="mt-5 space-y-3 border-t border-border pt-5"><Button variant="outline" className="h-11 w-full" disabled={busy} onClick={() => void socialSignIn("google")}>Entrar com Google</Button><Button className="lovable-auth-button h-11 w-full" disabled={busy} onClick={() => void socialSignIn("lovable")}>Sign in with Lovable</Button></div>}
+        {mode !== "forgot" && (import.meta.env.MODE !== "standalone" || import.meta.env['VITE_GOOGLE_ENABLED'] === "true") && <div className="mt-5 space-y-3 border-t border-border pt-5"><Button variant="outline" className="h-11 w-full" disabled={busy} onClick={() => void socialSignIn("google")}>Entrar com Google</Button>{import.meta.env.MODE !== "standalone" && <Button className="lovable-auth-button h-11 w-full" disabled={busy} onClick={() => void socialSignIn("lovable")}>Sign in with Lovable</Button>}</div>}
       </>}
       {sessionIssue && !user && <p role="status" className="mt-5 text-sm text-muted-foreground">Não foi possível restaurar a sessão anterior. Tente entrar novamente.</p>}
       {error && <p role="alert" className="mt-5 text-sm text-destructive">{error}</p>}

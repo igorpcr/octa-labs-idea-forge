@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: octa-labs-homologacao
+    runtime: node
+    plan: free
+    branch: codex/transferencia-8da6794
+    autoDeployTrigger: "off"
+    buildCommand: npx --yes bun@1.4.5 install --frozen-lockfile && npm test && node_modules/.bin/tsc --noEmit && node scripts/render-stage.mjs build && npm run smoke:node
+    startCommand: node scripts/render-stage.mjs start
+    healthCheckPath: /sobre
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: VITE_GOOGLE_ENABLED
+        value: "false"

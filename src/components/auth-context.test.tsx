@@ -52,12 +52,26 @@ async function emit(event: string, value: unknown = session) {
 describe("Account analytics", () => {
   beforeEach(() => {
     vi.resetModules();
+    mocks.navigate.mockClear();
     window.history.replaceState({}, "", "/auth");
     window.__lovableEvents = { track: vi.fn(() => null) };
   });
   afterEach(() => {
     cleanup();
     delete window.__lovableEvents;
+  });
+  it("routes a recovery session from home even after a refresh", async () => {
+    window.history.replaceState({}, "", "/");
+    await mount();
+    await emit("PASSWORD_RECOVERY");
+    await emit("TOKEN_REFRESHED");
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({to:"/reset-password",replace:true});
+  });
+  it("does not redirect ordinary login or a recovery without a session", async () => {
+    await mount();
+    await emit("PASSWORD_RECOVERY",null);
+    await emit("SIGNED_IN");
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
   it("counts a successful login once despite repeated auth notifications", async () => {
     await mount();
