@@ -8,7 +8,7 @@ do $$ begin
  select user_id,user_id from public.user_roles where role='admin';
 end $$;
 
-create function octa_stage_private.run(p_mode text,p_key uuid) returns jsonb
+create or replace function octa_stage_private.run(p_mode text,p_key uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
  actor uuid:=auth.uid();
@@ -40,7 +40,11 @@ begin
  else
    select * into strict draft from public.octa_demo_orders where buyer_id=buyer and idempotency_key=p_key;
  end if;
- if draft.request_fingerprint<>fingerprint or draft.total_cents<>10000 or draft.status<>'shipping_pending'
+ if draft.request_fingerprint is distinct from fingerprint
+ or draft.subtotal_cents is distinct from 10000 or draft.total_cents is distinct from 10000
+ or draft.status is distinct from 'shipping_pending' or draft.shipping_cents is not null
+ or draft.shipping_source is distinct from 'manual_review'
+ or (select count(*) from public.octa_demo_order_items where order_id=draft.id)<>1
  or not exists(select 1 from public.octa_demo_order_items where order_id=draft.id and sku='kit-pesquisa-bioquimica' and quantity=1 and unit_cents=10000)
  then raise exception 'invalid demo state'; end if;
  return jsonb_build_object('orderId',draft.id,'created',fresh,'totalCents',draft.total_cents,'shippingPending',true);
