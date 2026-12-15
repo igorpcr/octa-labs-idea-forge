@@ -73,6 +73,7 @@ export type Database = {
     }
     Functions: {
       octa_stage_admin: { Args: { p_mode: string; p_key?: string }; Returns: Json }
+      octa_my_demo_history: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "user"
