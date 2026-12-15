@@ -18,8 +18,8 @@ export const executeAdminDemoCheckout = createServerFn({ method: "POST" })
       }).strict().safeParse(result.data);
       if (result.error || !parsed.success) return { status: 503, error: "Não foi possível validar o pedido demonstrativo." };
       if (!parsed.data.created) {
-        const { checkDemoPix } = await import("./demo-pix-check.server");
-        return { status: 200, ...parsed.data, checks: checkDemoPix(parsed.data.orderId, parsed.data.totalCents) };
+        const { verifyDemoFlow } = await import("./demo-pix-check.server");
+        return { status: 200, ...parsed.data, checks: await verifyDemoFlow(parsed.data.orderId, parsed.data.totalCents) };
       }
       return { status: 200, ...parsed.data };
     }

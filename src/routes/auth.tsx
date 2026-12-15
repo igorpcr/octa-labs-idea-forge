@@ -1,3 +1,4 @@
+import { DemoOrders } from "@/components/demo-orders";
 import { AccountPassword } from "@/components/account-password";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const { user, loading, signOut, sessionIssue } = useAccount();
+  const { user, loading, signOut, sessionIssue, recovery } = useAccount();
   const { redirect = "/" } = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
@@ -99,6 +100,7 @@ function AuthPage() {
       <h1 className="mt-4 text-3xl font-semibold">{user ? "Minha conta" : mode === "signup" ? "Criar conta" : mode === "forgot" ? "Recuperar senha" : "Entrar"}</h1>
       {loading ? <p role="status" className="mt-8 text-muted-foreground">Verificando acesso…</p> : user ? <section className="mt-8 space-y-5">
         <p className="break-words text-muted-foreground">{user.email}</p>
+        {!sessionIssue && !recovery && import.meta.env["VITE_SUPABASE_URL"] === "https://uwxkqxogymsrmytoklaz.supabase.co" && <DemoOrders key={user.id} accountId={user.id} />}
         <details key={user.id}><summary className="cursor-pointer font-medium">Alterar senha</summary>
           <AccountPassword accountId={user.id} requireRecovery={false} />
         </details>

@@ -102,7 +102,7 @@ it("uses only the session RPC for staging and rejects a different project or an 
     await expect(run()).resolves.toMatchObject({ status: 503 });
     rpc.mockResolvedValueOnce({ data: { ...draft, created: false } });
     await expect(run()).resolves.toMatchObject({
-      status: 200, created: false, checks: Array.from({ length: 7 }, () => ({ passed: true })),
+      status: 200, created: false, checks: Array.from({ length: 14 }, () => ({ passed: true })),
     });
     expect(operations.checkout).not.toHaveBeenCalled();
   } finally {

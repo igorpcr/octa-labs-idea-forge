@@ -1,3 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { DemoOrders, addDemo, demoKey, type DemoRecord } from "@/components/demo-orders";
+import { useAccount } from "@/components/auth-context";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -15,6 +19,10 @@ function CheckoutHomologacao() {
   return <AdminAccessBoundary><CheckoutHomologacaoContent /></AdminAccessBoundary>;
 }
 function CheckoutHomologacaoContent() {
+  const { user } = useAccount();
+  const client = useQueryClient();
+  const active = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const quote = useServerFn(checkStageShipping);
   const [shipping, setShipping] = useState("");
   const [quoting, setQuoting] = useState(false);
@@ -41,6 +49,11 @@ function CheckoutHomologacaoContent() {
       const second = await attempt(key);
       const passed = second.status === 200 && second.created === false &&
         second.orderId === first.orderId && second.totalCents === first.totalCents;
+      if (active.current && passed && user && second.checks?.length && first.totalCents === 10000 && first.shippingPending) {
+        const entry = { id: first.orderId, at: Date.now(), cents: first.totalCents,
+          passed: second.checks.filter(c => c.passed).length, checks: second.checks.length };
+        client.setQueryData<DemoRecord[]>(demoKey(user.id), rows => addDemo(rows, entry));
+      }
       setResult({ first, second, passed });
     } catch { setError("Não foi possível concluir o teste. Nenhuma cobrança foi criada."); }
     finally { setBusy(false); }
@@ -71,6 +84,7 @@ function CheckoutHomologacaoContent() {
         </ul>
       </section>
     )}
+    {user && import.meta.env["VITE_SUPABASE_URL"] === "https://uwxkqxogymsrmytoklaz.supabase.co" && <DemoOrders admin accountId={user.id} />}
     {import.meta.env["VITE_SUPABASE_URL"] === "https://uwxkqxogymsrmytoklaz.supabase.co" && (
       <section className="space-y-3 border-t pt-5">
         <h2 className="font-semibold">SuperFrete · Ambiente de testes</h2>
