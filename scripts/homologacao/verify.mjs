@@ -98,7 +98,7 @@ test("admin sandbox requires database approval, only sends a fixed parcel, and n
   allowed = true;
   assert.equal((await (await invoke()).json()).state, "missing_sandbox_token");
   assert.equal(calls, 0);
-  env.STAGE_SUPERFRETE_API_TOKEN = "sandbox";
+  env.STAGE_SUPERFRETE_API_TOKEN = " Bearer sandbox ";
   assert.notEqual((await invoke({ destinationCep: "00000000" })).status, 200);
   const data = await (await invoke()).json();
   assert.equal(data.paymentAvailable, false);

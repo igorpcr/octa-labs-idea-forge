@@ -84,13 +84,13 @@ Deno.serve(async (request: Request) => {
       return reply(422, { error: "invalid_destination_cep" });
     cep = inputCep;
   }
-  const token = Deno.env.get("STAGE_SUPERFRETE_API_TOKEN");
+  const token = Deno.env.get("STAGE_SUPERFRETE_API_TOKEN")?.trim().replace(/^Bearer\s+/i, "");
   if (!token)
     return demo
       ? reply(200, { state: "missing_sandbox_token", paymentAvailable: false })
       : reply(503, { error: "shipping_not_configured" });
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), demo ? 20000 : 8000);
   try {
     const upstream = await fetch(API, {
       method: "POST",
@@ -110,13 +110,18 @@ Deno.serve(async (request: Request) => {
         options: { own_hand: false, receipt: false, insurance_value: 0 },
       }),
     });
-    if (!upstream.ok)
+    if (!upstream.ok) {
+      console.warn("sandbox_quote_provider_status", upstream.status);
       return reply(502, {
         error: "shipping_provider_unavailable",
         providerStatus: upstream.status,
       });
+    }
     const result: unknown = await upstream.json();
-    if (!Array.isArray(result)) return reply(502, { error: "invalid_shipping_response" });
+    if (!Array.isArray(result)) {
+      console.warn("sandbox_quote_invalid_response");
+      return reply(502, { error: "invalid_shipping_response" });
+    }
     const rates = [];
     for (const item of result) {
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
@@ -151,7 +156,9 @@ Deno.serve(async (request: Request) => {
       rates,
       paymentAvailable: false,
     });
-  } catch {
+  } catch (error) {
+    console.warn(controller.signal.aborted ? "sandbox_quote_timeout" :
+      error instanceof SyntaxError ? "sandbox_quote_invalid_json" : "sandbox_quote_network_error");
     return reply(502, { error: "shipping_provider_unavailable" });
   } finally {
     clearTimeout(timer);
