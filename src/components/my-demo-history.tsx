@@ -4,6 +4,10 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 const labels = {
+  documentation_pending: "Documentação pendente",
+  documentation_received: "Documentação recebida",
+  reviewed: "Pedido revisado",
+  cancelled: "Pedido cancelado",
   draft: "Rascunho",
   shipping_pending: "Frete pendente",
   ready: "Pronto para revisão",
@@ -15,8 +19,8 @@ export const historySchema = z
       .object({
         id: z.string().uuid(),
         created_at: z.string().datetime({ offset: true }),
-        status: z.enum(["draft", "shipping_pending", "ready", "failed"]),
-        subtotal_cents: z.number().int().positive().safe(),
+        status: z.enum(["draft", "shipping_pending", "ready", "failed", "documentation_pending", "documentation_received", "reviewed", "cancelled"]),
+        subtotal_cents: z.number().int().nonnegative().safe(),
         units: z.number().int().nonnegative().safe(),
       })
       .strict(),
