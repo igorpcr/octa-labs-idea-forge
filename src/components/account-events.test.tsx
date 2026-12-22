@@ -25,7 +25,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/components/auth-context", () => ({ useAccount: () => mocks.account }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signUp: mocks.signup } } }));
-vi.mock("@/integrations/lovable/index", () => ({ lovable: { auth: {} } }));
 vi.mock("@/routes/index", () => ({ ImportedHeader: () => null, ImportedFooter: () => null }));
 vi.mock("@/lib/blackpix-diagnostics.functions", () => ({
   diagnosticAccess: mocks.permission,
@@ -67,11 +66,11 @@ describe("Existing account flow events", () => {
     mocks.account.user = null;
     mocks.permission.mockReset();
     mocks.receipts.mockResolvedValue({ receipts: [], error: null });
-    window.__lovableEvents = { track: vi.fn(() => null) };
+    window.__octaEvents = { track: vi.fn(() => null) };
   });
   afterEach(() => {
     cleanup();
-    delete window.__lovableEvents;
+    delete window.__octaEvents;
   });
   it("emits signup only after a new registration succeeds without personal fields", async () => {
     mocks.signup.mockResolvedValue({
@@ -79,7 +78,7 @@ describe("Existing account flow events", () => {
       error: null,
     });
     await register();
-    expect(window.__lovableEvents?.track).toHaveBeenCalledExactlyOnceWith(
+    expect(window.__octaEvents?.track).toHaveBeenCalledExactlyOnceWith(
       "project.signup_completed",
       { confirmation_required: true },
     );
@@ -90,11 +89,11 @@ describe("Existing account flow events", () => {
       error: null,
     });
     await register();
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
     cleanup();
     mocks.signup.mockResolvedValue({ data: {}, error: { code: "failure" } });
     await register();
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("counts entry only after successful administrator authorization", async () => {
     mocks.account.user = { id: "test-admin" };
@@ -103,7 +102,7 @@ describe("Existing account flow events", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Analisar aviso" })).toBeTruthy(),
     );
-    expect(window.__lovableEvents?.track).toHaveBeenCalledExactlyOnceWith(
+    expect(window.__octaEvents?.track).toHaveBeenCalledExactlyOnceWith(
       "project.admin_access_granted",
       { area: "blackpix" },
     );
@@ -113,7 +112,7 @@ describe("Existing account flow events", () => {
     mocks.permission.mockResolvedValue({ isAdmin: false, userId: "test-nonadmin" });
     await open("/_authenticated/admin/blackpix");
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("does not call server authorization or expose admin controls when signed out", async () => {
     mocks.account.user = null;
@@ -129,7 +128,7 @@ describe("Existing account flow events", () => {
     expect(mocks.checkUsdt).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", {name:"Registrar avisos verificados"})).toBeNull();
     expect(mocks.registerUsdt).not.toHaveBeenCalled();
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("denies non-admin response from the server without fetching private receipts", async () => {
     mocks.account.user = { id: "test-nonadmin" };
@@ -139,7 +138,7 @@ describe("Existing account flow events", () => {
     expect(mocks.permission).toHaveBeenCalledOnce();
     expect(mocks.receipts).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Analisar aviso" })).toBeNull();
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("fails closed on server authorization errors without treating them as a role denial", async () => {
     mocks.account.user = { id: "test-admin" };
@@ -149,7 +148,7 @@ describe("Existing account flow events", () => {
     expect(screen.queryByText("Sua conta não possui permissão de administrador.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Analisar aviso" })).toBeNull();
     expect(mocks.receipts).not.toHaveBeenCalled();
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("does not expose admin operations or count entry after a technical failure", async () => {
     mocks.account.user = { id: "test-admin" };
@@ -157,7 +156,7 @@ describe("Existing account flow events", () => {
     await open("/_authenticated/admin/blackpix");
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(mocks.receipts).not.toHaveBeenCalled();
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
     mocks.permission.mockResolvedValue({ isAdmin: true, userId: "test-admin", mfaVerified: true });
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(mocks.receipts).toHaveBeenCalledOnce());

@@ -43,7 +43,6 @@ export const askOctaSupport = createServerFn({ method: "POST" })
         },
       },
     } as const;
-    if (import.meta.env.MODE === "standalone") {
       const { octaResponse } = await import("./openai-octa.server");
       const raw = await octaResponse(request);
       let answer: unknown = null;
@@ -55,33 +54,4 @@ export const askOctaSupport = createServerFn({ method: "POST" })
         }
       }
       return { ...safeSupportAnswer(answer), error: null };
-    }
-    const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
-    try {
-      const stream = await streamResponse({
-        model: "openai/gpt-6-astra",
-        reasoning: { effort: "low" },
-        ...request,
-      });
-      let output = "";
-      let complete = false;
-      for await (const event of stream) {
-        if (event.type === "response.output_text.delta") output += event.delta;
-        if (event.type === "response.completed") complete = true;
-        if (event.type === "response.refusal.delta" || event.type === "response.incomplete")
-          return {
-            ...safeSupportAnswer(null),
-            error: "A resposta não pôde ser concluída. Fale com a equipe OCTA.",
-          };
-      }
-      return { ...safeSupportAnswer(complete ? JSON.parse(output) : null), error: null };
-    } catch (failure) {
-      const error =
-        failure instanceof GatewayError && failure.httpStatus === 402
-          ? "Atendimento automático indisponível por falta de créditos. Fale com a equipe OCTA."
-          : failure instanceof GatewayError && failure.httpStatus === 403
-            ? "O atendimento automático está bloqueado pelas permissões de IA. Fale com a equipe OCTA."
-            : "Não foi possível concluir a resposta. Fale com a equipe OCTA; não houve repetição automática.";
-      return { ...safeSupportAnswer(null), error };
-    }
   });

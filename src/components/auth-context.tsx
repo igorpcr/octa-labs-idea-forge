@@ -59,11 +59,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           try {
             if (confirmingEmail && account?.email_confirmed_at && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
               confirmationTracked = true;
-              window.__lovableEvents?.track?.("project.email_confirmed");
+              window.__octaEvents?.track?.("project.email_confirmed");
             }
             if (event === "SIGNED_IN" && signIn && signIn !== lastSignIn) {
               lastSignIn = signIn;
-              if (!confirmingEmail) window.__lovableEvents?.track?.("project.login_completed");
+              if (!confirmingEmail) window.__octaEvents?.track?.("project.login_completed");
             }
           } catch {
             // Non-essential tracking can fail in a preview or a restricted browser.

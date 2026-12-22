@@ -86,7 +86,7 @@ function BlackPixDiagnosticsContent() {
     if (user && trackedAccess.current !== user.id) {
       trackedAccess.current = user.id;
       try {
-        window.__lovableEvents?.track?.("project.admin_access_granted", { area: "blackpix" });
+        window.__octaEvents?.track?.("project.admin_access_granted", { area: "blackpix" });
       } catch {
         // Tracking must not interrupt authorized administration.
       }

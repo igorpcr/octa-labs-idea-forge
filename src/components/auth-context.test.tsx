@@ -54,11 +54,11 @@ describe("Account analytics", () => {
     vi.resetModules();
     mocks.navigate.mockClear();
     window.history.replaceState({}, "", "/auth");
-    window.__lovableEvents = { track: vi.fn(() => null) };
+    window.__octaEvents = { track: vi.fn(() => null) };
   });
   afterEach(() => {
     cleanup();
-    delete window.__lovableEvents;
+    delete window.__octaEvents;
   });
   it("routes a recovery session from home even after a refresh", async () => {
     window.history.replaceState({}, "", "/");
@@ -78,7 +78,7 @@ describe("Account analytics", () => {
     await emit("SIGNED_IN");
     await emit("SIGNED_IN");
     await emit("TOKEN_REFRESHED");
-    expect(window.__lovableEvents?.track).toHaveBeenCalledExactlyOnceWith(
+    expect(window.__octaEvents?.track).toHaveBeenCalledExactlyOnceWith(
       "project.login_completed",
     );
   });
@@ -86,14 +86,14 @@ describe("Account analytics", () => {
     await mount();
     await emit("INITIAL_SESSION");
     await emit("SIGNED_IN");
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("counts a verified signup callback as confirmation, not login", async () => {
     window.history.replaceState({}, "", "/#type=signup");
     await mount();
     await emit("SIGNED_IN");
     await emit("SIGNED_IN");
-    expect(window.__lovableEvents?.track).toHaveBeenCalledExactlyOnceWith(
+    expect(window.__octaEvents?.track).toHaveBeenCalledExactlyOnceWith(
       "project.email_confirmed",
     );
   });
@@ -102,13 +102,13 @@ describe("Account analytics", () => {
     await mount();
     await emit("SIGNED_IN", { user: { id: "test", email_confirmed_at: null } });
     await emit("PASSWORD_RECOVERY");
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("counts a later login after signout", async () => {
     await mount();
     await emit("SIGNED_IN");
     await emit("SIGNED_OUT", null);
     await emit("SIGNED_IN");
-    expect(window.__lovableEvents?.track).toHaveBeenCalledTimes(2);
+    expect(window.__octaEvents?.track).toHaveBeenCalledTimes(2);
   });
 });
