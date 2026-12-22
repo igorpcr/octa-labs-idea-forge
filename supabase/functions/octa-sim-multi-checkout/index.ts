@@ -1,8 +1,22 @@
-// Draft only. Isolated simulation, no Pix, no carrier purchase.
+// Supabase staging only.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-const cors = {"Access-Control-Allow-Origin":"https://octa-labs-idea-forge.lovable.app","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};
-const respond=(status:number,body:unknown)=>Response.json(body,{status,headers:{...cors,"Cache-Control":"no-store"}});
-Deno.serve(async(req:Request)=>{
+const allowedOrigins = new Set([
+  "https://octa-labs-homologacao.onrender.com",
+  "https://octa-labs-idea-forge.lovable.app",
+]);
+
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  if (origin !== null && !allowedOrigins.has(origin)) {
+    return new Response(null, { status: 403, headers: { Vary: "Origin", "Cache-Control": "no-store" } });
+  }
+  const cors: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
+  };
+  if (origin) cors["Access-Control-Allow-Origin"] = origin;
+  const respond=(status:number,body:unknown)=>Response.json(body,{status,headers:{...cors,"Cache-Control":"no-store"}});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
  if(req.method!=="POST")return respond(405,{error:"method_not_allowed"});
  if(req.headers.get("content-type")?.split(";")[0]?.trim()!=="application/json")return respond(415,{error:"content_type"});
