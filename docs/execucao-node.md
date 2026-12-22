@@ -1,6 +1,6 @@
 # Octa Labs em Node
 
-A configuração padrão continua disponível para o Lovable. O modo standalone usa Vite, TanStack Start e Nitro com o preset node-server. O Codex trabalha no GitHub. A hospedagem precisa de um processo Node persistente.
+O build padrão e o standalone usam a mesma configuração Node. A versão anterior permanece na main. O modo standalone usa Vite, TanStack Start e Nitro com o preset node-server. O Codex trabalha no GitHub. A hospedagem precisa de um processo Node persistente.
 
 ## Validar a versão
 
@@ -15,14 +15,14 @@ npm run build:node
 npm run smoke:node
 ```
 
-Cada build substitui .output. Para publicar em Node, execute o build Node por último. Copie apenas .output para o servidor e execute `node .output/server/index.mjs`. Use PORT e HOST definidos pelo provedor, HTTPS e domínio de homologação isolado. O teste local abre a porta 34819 e verifica seis respostas HTML. A página administrativa entrega apenas a estrutura inicial. O teste não comprova acesso administrativo.
+Cada build substitui .output. Para publicar em Node, execute o build Node por último. Copie apenas .output para o servidor e execute `node .output/server/index.mjs`. Use PORT e HOST definidos pelo provedor, HTTPS e domínio de homologação isolado. O teste local abre a porta 34819 e verifica as respostas HTML e a ausência dos pacotes do editor. A página administrativa entrega apenas a estrutura inicial. O teste não comprova acesso administrativo.
 
 ## Configuração
 
-- No build, defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY do destino validado. O arquivo .env versionado aponta ao Lovable Cloud. Verifique a origem antes de usar dados reais.
+- No build, defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY do destino validado. O arquivo .env usa as configurações públicas de homologação. Verifique a origem antes de usar dados reais.
 - No servidor, forneça SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY correspondentes. Segredos administrativos, BlackPix, conciliação e OCTA_SUPABASE_* devem ficar no cofre do provedor. Nunca coloque segredos em VITE_* ou no Git.
 - O modo Node mantém e-mail e senha. Só defina VITE_GOOGLE_ENABLED=true após configurar o Google no Supabase e autorizar os retornos HTTPS para /, /admin/blackpix e /admin/checkout-homologacao. Confira recuperação de senha, cadastro, MFA e contas vinculadas antes de migrar.
-- O login Lovable fica oculto. Sem a configuração da OpenAI, o suporte oferece encaminhamento manual ao WhatsApp e a análise BlackPix por IA fica indisponível. O build padrão mantém o comportamento anterior. Revisar tarefas agendadas, eventos, CSS e referências visuais do Lovable antes da desativação.
+- O login usa apenas Supabase. Sem a configuração da OpenAI, o suporte oferece encaminhamento manual ao WhatsApp e a análise BlackPix por IA fica indisponível. O build padrão mantém o comportamento anterior. Revisar tarefas agendadas, eventos, CSS e referências visuais do Lovable antes da desativação.
 
 ## Conferência dos ambientes
 
@@ -39,3 +39,7 @@ No painel Render, crie um Blueprint conectado a este repositório e selecione a 
 O script scripts/render-stage.mjs usa .env.homologation, fixa o projeto Supabase de testes e rejeita configurações divergentes ou credenciais de pagamento. Para reproduzir, rode o comando buildCommand do render.yaml, depois node scripts/render-stage.mjs start. A rota /sobre verifica a disponibilidade HTTP. Teste separadamente a autenticação com contas de homologação.
 
 Para ativar IA opcionalmente, configure OPENAI_API_KEY e OCTA_OPENAI_MODEL apenas no servidor, com modelo compatível com Responses e saída estruturada. A integração envia mensagens de usuário ao provedor no suporte e somente status e descrição padronizada no diagnóstico. Use dados fictícios em homologação. Sem chave ou modelo, nenhum pedido é enviado. Verifique políticas de privacidade e limites de gastos antes de habilitar o serviço. Não informe chaves pelo chat.
+
+## Configuração opcional do servidor
+
+Use OCTA_DB_MIGRATION_URL para o Drizzle e OCTA_CRON_SECRET e OCTA_CRON_SECRET_PREVIOUS para autenticação de tarefas agendadas. O aplicativo não transfere sessões para editores externos. Os eventos locais podem ser observados por window.__octaEvents. Nenhum coletor é configurado por padrão.

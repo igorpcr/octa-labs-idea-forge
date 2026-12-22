@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+
+for (const file of ["package.json", "bun.lock", "vite.config.ts", "vite.node.config.ts"]) {
+  assert.doesNotMatch(readFileSync(file, "utf8"), /@lovable\.dev\//i, file);
+}
 
 const host = "127.0.0.1";
 const port = "34819";
@@ -62,7 +67,7 @@ try {
     assert.equal(response.status, 200, path);
     const html = await response.text();
     assert.match(html, /<html/i);
-    assert.doesNotMatch(html, /Sign in with Lovable|sb_secret_/);
+    assert.doesNotMatch(html, /Sign in with Lovable|https?:\/\/[^/"'\s]*lovable\.(dev|app)|sb_secret_/);
     if (path === "/auth") assert.match(html, /Entrar ou criar conta/i);
     // Protected routes serve a public shell until client authentication completes.
     if (path.startsWith("/admin/")) {
