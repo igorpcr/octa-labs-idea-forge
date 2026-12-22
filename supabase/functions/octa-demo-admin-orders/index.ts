@@ -1,13 +1,26 @@
-// Draft only: deploy after review. Never expose the service-role key to clients.
+// Supabase staging only.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-const origin = "https://octa-labs-idea-forge.lovable.app";
-const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
-const reply = (status: number, body: unknown) => Response.json(body, { status, headers: { ...cors, "Cache-Control": "no-store" } });
-Deno.serve(async (request) => {
+const allowedOrigins = new Set([
+  "https://octa-labs-homologacao.onrender.com",
+  "https://octa-labs-idea-forge.lovable.app",
+]);
+
+Deno.serve(async (request: Request) => {
+  const origin = request.headers.get("Origin");
+  if (origin !== null && !allowedOrigins.has(origin)) {
+    return new Response(null, { status: 403, headers: { Vary: "Origin", "Cache-Control": "no-store" } });
+  }
+  const cors: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
+  };
+  if (origin) cors["Access-Control-Allow-Origin"] = origin;
+  const reply = (status: number, body: unknown) => Response.json(body, { status, headers: { ...cors, "Cache-Control": "no-store" } });
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (request.method !== "POST") return reply(405, { error: "method_not_allowed" });
   const token = request.headers.get("Authorization") ?? "";
-  if (!/^Bearer\\s+\\S+$/.test(token)) return reply(401, { error: "unauthorized" });
+  if (!/^Bearer\s+\S+$/.test(token)) return reply(401, { error: "unauthorized" });
   const url = Deno.env.get("SUPABASE_URL");
   const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !secret) return reply(503, { error: "not_configured" });
