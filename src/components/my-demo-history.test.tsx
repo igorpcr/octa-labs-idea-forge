@@ -32,3 +32,11 @@ it("keeps previous results hidden when MFA is lost", () => {
   expect(view(false)).not.toContain(row.id);
   client.clear();
 });
+
+it("accepts mixed checkout and legacy history without exposing the destination", () => {
+  const mixed = [row, ...["documentation_pending","documentation_received","reviewed","cancelled"].map(status => ({
+    ...row, id: crypto.randomUUID(), status, units: 3,
+  }))];
+  expect(historySchema.parse(mixed)).toEqual(mixed);
+  expect(historySchema.safeParse([{ ...mixed[1], destination_cep: "00000000" }]).success).toBe(false);
+});
