@@ -72,6 +72,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      octa_dashboard: { Args: {p_days:number}; Returns: Json }
       octa_settings: { Args: { p_account: string; p_version: number; p_profile: Json }; Returns: Json }
       octa_customer_history: { Args: Record<PropertyKey, never>; Returns: Json }
       octa_stage_admin: { Args: { p_mode: string; p_key?: string }; Returns: Json }

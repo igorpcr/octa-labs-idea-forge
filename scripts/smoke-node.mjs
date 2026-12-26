@@ -53,6 +53,7 @@ try {
     "/produto/tirzepatida-30mg",
     "/produto/tirzepatida-60mg",
     "/ferramentas",
+    "/admin/dashboard",
     "/admin/blackpix",
     "/admin/checkout-homologacao"
   ]) {

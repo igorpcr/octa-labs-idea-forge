@@ -41,6 +41,7 @@ import { Route as ProdutoRetatrutida60mgRouteImport } from './routes/produto_.re
 import { Route as ProdutoTirzepatida30mgRouteImport } from './routes/produto_.tirzepatida-30mg'
 import { Route as ProdutoTirzepatida60mgRouteImport } from './routes/produto_.tirzepatida-60mg'
 import { Route as AuthenticatedAdminBlackpixRouteImport } from './routes/_authenticated/admin/blackpix'
+import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated/admin/dashboard'
 import { Route as AuthenticatedAdminCheckoutHomologacaoRouteImport } from './routes/_authenticated/admin/checkout-homologacao'
 import { Route as ApiInternalBlackpixCreateDepositRouteImport } from './routes/api/internal/blackpix-create-deposit'
 import { Route as ApiInternalBlackpixReconcileRouteImport } from './routes/api/internal/blackpix-reconcile'
@@ -211,6 +212,12 @@ const AuthenticatedAdminBlackpixRoute =
     path: '/admin/blackpix',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminDashboardRoute =
+  AuthenticatedAdminDashboardRouteImport.update({
+    id: '/admin/dashboard',
+    path: '/admin/dashboard',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminCheckoutHomologacaoRoute =
   AuthenticatedAdminCheckoutHomologacaoRouteImport.update({
     id: '/admin/checkout-homologacao',
@@ -279,6 +286,7 @@ export interface FileRoutesByFullPath {
   '/produto/tirzepatida-60mg': typeof ProdutoTirzepatida60mgRoute
   '/ferramentas/': typeof FerramentasIndexRoute
   '/admin/blackpix': typeof AuthenticatedAdminBlackpixRoute
+  '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/checkout-homologacao': typeof AuthenticatedAdminCheckoutHomologacaoRoute
   '/api/internal/blackpix-create-deposit': typeof ApiInternalBlackpixCreateDepositRoute
   '/api/internal/blackpix-reconcile': typeof ApiInternalBlackpixReconcileRoute
@@ -318,6 +326,7 @@ export interface FileRoutesByTo {
   '/produto/tirzepatida-60mg': typeof ProdutoTirzepatida60mgRoute
   '/ferramentas': typeof FerramentasIndexRoute
   '/admin/blackpix': typeof AuthenticatedAdminBlackpixRoute
+  '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/checkout-homologacao': typeof AuthenticatedAdminCheckoutHomologacaoRoute
   '/api/internal/blackpix-create-deposit': typeof ApiInternalBlackpixCreateDepositRoute
   '/api/internal/blackpix-reconcile': typeof ApiInternalBlackpixReconcileRoute
@@ -359,6 +368,7 @@ export interface FileRoutesById {
   '/produto_/tirzepatida-60mg': typeof ProdutoTirzepatida60mgRoute
   '/ferramentas/': typeof FerramentasIndexRoute
   '/_authenticated/admin/blackpix': typeof AuthenticatedAdminBlackpixRoute
+  '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/_authenticated/admin/checkout-homologacao': typeof AuthenticatedAdminCheckoutHomologacaoRoute
   '/api/internal/blackpix-create-deposit': typeof ApiInternalBlackpixCreateDepositRoute
   '/api/internal/blackpix-reconcile': typeof ApiInternalBlackpixReconcileRoute
@@ -400,6 +410,7 @@ export interface FileRouteTypes {
     | '/produto/tirzepatida-60mg'
     | '/ferramentas/'
     | '/admin/blackpix'
+    | '/admin/dashboard'
     | '/admin/checkout-homologacao'
     | '/api/internal/blackpix-create-deposit'
     | '/api/internal/blackpix-reconcile'
@@ -439,6 +450,7 @@ export interface FileRouteTypes {
     | '/produto/tirzepatida-60mg'
     | '/ferramentas'
     | '/admin/blackpix'
+    | '/admin/dashboard'
     | '/admin/checkout-homologacao'
     | '/api/internal/blackpix-create-deposit'
     | '/api/internal/blackpix-reconcile'
@@ -479,6 +491,7 @@ export interface FileRouteTypes {
     | '/produto_/tirzepatida-60mg'
     | '/ferramentas/'
     | '/_authenticated/admin/blackpix'
+    | '/_authenticated/admin/dashboard'
     | '/_authenticated/admin/checkout-homologacao'
     | '/api/internal/blackpix-create-deposit'
     | '/api/internal/blackpix-reconcile'
@@ -752,6 +765,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminBlackpixRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/dashboard': {
+      id: '/_authenticated/admin/dashboard'
+      path: '/admin/dashboard'
+      fullPath: '/admin/dashboard'
+      preLoaderRoute: typeof AuthenticatedAdminDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/checkout-homologacao': {
       id: '/_authenticated/admin/checkout-homologacao'
       path: '/admin/checkout-homologacao'
@@ -799,11 +819,13 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminBlackpixRoute: typeof AuthenticatedAdminBlackpixRoute
+  AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
   AuthenticatedAdminCheckoutHomologacaoRoute: typeof AuthenticatedAdminCheckoutHomologacaoRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminBlackpixRoute: AuthenticatedAdminBlackpixRoute,
+  AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,
   AuthenticatedAdminCheckoutHomologacaoRoute:
     AuthenticatedAdminCheckoutHomologacaoRoute,
 }

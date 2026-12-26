@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 
-type AdminArea = "blackpix" | "demo";
+type AdminArea = "dashboard" | "blackpix" | "demo";
 
 /** Render only within an authorized administration boundary. */
 export function AdminNavigation({ current }: { current?: AdminArea }) {
   const links = [
+    { area: "dashboard", to: "/admin/dashboard", name: "Visão geral" },
     { area: "blackpix", to: "/admin/blackpix", name: "Diagnóstico BlackPix" },
     { area: "demo", to: "/admin/checkout-homologacao", name: "Homologação demonstrativa" },
   ] as const;
