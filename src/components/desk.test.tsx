@@ -1,0 +1,24 @@
+import {it,expect,vi,afterEach} from "vitest";
+import {render,screen,cleanup,fireEvent} from "@testing-library/react";
+import {Desk,page} from "./desk";
+const rpc=vi.hoisted(()=>vi.fn());
+vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc}}));
+vi.mock("./dashboard",()=>({Dashboard:()=>null}));
+vi.mock("./admin-navigation",()=>({AdminNavigation:()=>null}));
+afterEach(()=>{cleanup();vi.unstubAllEnvs()});
+const data={title:"Clientes",options:["Acompanhar"],label:"Nota interna",hint:"Consulta",newLabel:null,rows:[{name:"Conta",id:"1",info:{Email:"a@example.org"}}]};
+it("rejects extra private fields",()=>expect(page.safeParse({...data,password:"x"}).success).toBe(false));
+it("loads, filters and saves the selected record",async()=>{
+ vi.stubEnv("VITE_SUPABASE_URL","https://uwxkqxogymsrmytoklaz.supabase.co");
+ rpc.mockImplementation((_name:string,args:{a:string;r?:string})=>args.r?Promise.resolve({data}):{abortSignal:async()=>({data:args.a==="menu"?[{key:"clientes",title:"Clientes"}]:data})});
+ render(<Desk/>);
+ fireEvent.click(await screen.findByText("Clientes"));
+ const search=await screen.findByRole("searchbox");
+ fireEvent.change(search,{target:{value:"zzz"}});
+ expect(screen.queryByText("Conta")).toBeNull();
+ fireEvent.change(search,{target:{value:"EXAMPLE"}});
+ fireEvent.click(screen.getByText("Conta"));
+ fireEvent.click(screen.getByText("Salvar"));
+ await screen.findByText("Alteração registrada na homologação.");
+ expect(rpc).toHaveBeenLastCalledWith("octa_desk",{a:"clientes",r:"1",s:"Acompanhar",b:"",v:0});
+});
