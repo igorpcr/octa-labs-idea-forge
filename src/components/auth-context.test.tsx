@@ -52,19 +52,33 @@ async function emit(event: string, value: unknown = session) {
 describe("Account analytics", () => {
   beforeEach(() => {
     vi.resetModules();
+    mocks.navigate.mockClear();
     window.history.replaceState({}, "", "/auth");
-    window.__lovableEvents = { track: vi.fn(() => null) };
+    window.__octaEvents = { track: vi.fn(() => null) };
   });
   afterEach(() => {
     cleanup();
-    delete window.__lovableEvents;
+    delete window.__octaEvents;
+  });
+  it("routes a recovery session from home even after a refresh", async () => {
+    window.history.replaceState({}, "", "/");
+    await mount();
+    await emit("PASSWORD_RECOVERY");
+    await emit("TOKEN_REFRESHED");
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({to:"/reset-password",replace:true});
+  });
+  it("does not redirect ordinary login or a recovery without a session", async () => {
+    await mount();
+    await emit("PASSWORD_RECOVERY",null);
+    await emit("SIGNED_IN");
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
   it("counts a successful login once despite repeated auth notifications", async () => {
     await mount();
     await emit("SIGNED_IN");
     await emit("SIGNED_IN");
     await emit("TOKEN_REFRESHED");
-    expect(window.__lovableEvents?.track).toHaveBeenCalledExactlyOnceWith(
+    expect(window.__octaEvents?.track).toHaveBeenCalledExactlyOnceWith(
       "project.login_completed",
     );
   });
@@ -72,14 +86,14 @@ describe("Account analytics", () => {
     await mount();
     await emit("INITIAL_SESSION");
     await emit("SIGNED_IN");
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
   it("counts a verified signup callback as confirmation, not login", async () => {
     window.history.replaceState({}, "", "/#type=signup");
     await mount();
     await emit("SIGNED_IN");
     await emit("SIGNED_IN");
-    expect(window.__lovableEvents?.track).toHaveBeenCalledExactlyOnceWith(
+    expect(window.__octaEvents?.track).toHaveBeenCalledExactlyOnceWith(
       "project.email_confirmed",
     );
   });
@@ -88,13 +102,36 @@ describe("Account analytics", () => {
     await mount();
     await emit("SIGNED_IN", { user: { id: "test", email_confirmed_at: null } });
     await emit("PASSWORD_RECOVERY");
-    expect(window.__lovableEvents?.track).not.toHaveBeenCalled();
+    expect(window.__octaEvents?.track).not.toHaveBeenCalled();
+  });
+  it("does not reload routes when a tab restores the same login", async () => {
+    await mount();
+    await emit("INITIAL_SESSION");
+    mocks.router.invalidate.mockClear();
+    mocks.query.invalidateQueries.mockClear();
+    await emit("SIGNED_IN");
+    expect(mocks.router.invalidate).not.toHaveBeenCalled();
+    expect(mocks.query.invalidateQueries).not.toHaveBeenCalled();
+    await emit("SIGNED_IN", { user: { id: "another" } });
+    expect(mocks.router.invalidate).toHaveBeenCalledTimes(1);
+  });
+  it("drops private cache on MFA downgrade, recovery and account switch", async () => {
+    await mount();
+    const token = (aal: string) => "mock." + btoa(JSON.stringify({ aal })) + ".test";
+    await emit("INITIAL_SESSION", { ...session, access_token: token("aal2") });
+    mocks.query.clear.mockClear();
+    await emit("TOKEN_REFRESHED", { ...session, access_token: token("aal1") });
+    expect(mocks.query.clear).toHaveBeenCalledTimes(1);
+    await emit("PASSWORD_RECOVERY");
+    expect(mocks.query.clear).toHaveBeenCalledTimes(2);
+    await emit("SIGNED_IN", { user: { id: "another" } });
+    expect(mocks.query.clear).toHaveBeenCalledTimes(3);
   });
   it("counts a later login after signout", async () => {
     await mount();
     await emit("SIGNED_IN");
     await emit("SIGNED_OUT", null);
     await emit("SIGNED_IN");
-    expect(window.__lovableEvents?.track).toHaveBeenCalledTimes(2);
+    expect(window.__octaEvents?.track).toHaveBeenCalledTimes(2);
   });
 });

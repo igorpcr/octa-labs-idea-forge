@@ -72,7 +72,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      octa_desk: {Args:{a:string;r?:string;b?:string;s?:string;v?:number};Returns:Json}
+      octa_dashboard: { Args: {p_days:number}; Returns: Json }
+      octa_settings: { Args: { p_account: string; p_version: number; p_profile: Json }; Returns: Json }
+      octa_customer_history: { Args: Record<PropertyKey, never>; Returns: Json }
+      octa_stage_admin: { Args: { p_mode: string; p_key?: string }; Returns: Json }
+      octa_my_demo_history: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "user"

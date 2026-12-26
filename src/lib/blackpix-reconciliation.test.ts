@@ -28,3 +28,11 @@ describe("BlackPix reconciliation", () => {
     expect(assessPixDeposit(charge, { success: true }).outcome).toBe("invalid_provider_response");
   });
 });
+
+it("rejects contradictory or malformed provider envelopes even with paid fields", () => {
+  for (const raw of [
+    { ...deposit, deposit: null }, { ...deposit, deposit: "bad" },
+    { success: "false", deposit }, { deposit: { ...deposit, success: false } },
+    { deposit: { ...deposit, error: "invalid" } },
+  ]) expect(assessPixDeposit(charge, raw).outcome).toBe("invalid_provider_response");
+});

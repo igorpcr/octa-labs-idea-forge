@@ -23,12 +23,16 @@ export function assessPixDeposit(charge: StoredPixCharge, raw: unknown): Reconci
   const base = { orderId: charge.orderId, depositId: charge.depositId };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...base, outcome: "invalid_provider_response" };
   const result = raw as Record<string, unknown>;
-  if (result["success"] === false || result["error"]) return { ...base, outcome: "invalid_provider_response" };
+  if (("success" in result && result["success"] !== true) || result["error"]) return { ...base, outcome: "invalid_provider_response" };
   // GET response envelope has not been documented. Accept either the documented
   // creation-style envelope or the deposit object, but only after strict checks.
-  const candidate = result['deposit'] && typeof result['deposit'] === "object" ? result['deposit'] : result;
+  const candidate = 'deposit' in result ? result['deposit'] : result;
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    return { ...base, outcome: "invalid_provider_response" };
+  }
   const deposit = candidate as Record<string, unknown>;
   if (
+    ("success" in deposit && deposit["success"] !== true) || deposit["error"] ||
     typeof deposit['id'] !== "string" ||
     typeof deposit['requestId'] !== "string" ||
     !Number.isSafeInteger(deposit['amountCents']) ||
