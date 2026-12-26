@@ -499,9 +499,9 @@ export function ReviewPage() {
   );
 }
 // Keep only a digest and a random request ID in this tab, never the raw address or account.
-export async function simulationKey(account: string, cep: string, lines: {sku: string; quantity: number}[]) {
+export async function simulationKey(account: string, cep: string, lines: {sku: string; quantity: number}[], coupon = "") {
   const canonical = [...lines].sort((a,b) => a.sku.localeCompare(b.sku));
-  const input = new TextEncoder().encode(JSON.stringify([account, cep, canonical]));
+  const input = new TextEncoder().encode(JSON.stringify(coupon ? [account, cep, canonical,coupon] : [account, cep, canonical]));
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
   const slot = "octa-sim-v1:" + Array.from(digest, n => n.toString(16).padStart(2,"0")).join("");
   const prior = sessionStorage.getItem(slot);
@@ -531,6 +531,7 @@ function Simulation({ accountId }: { accountId: string }) {
   const { delivery, items } = useCart();
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState<{ id: string; totalCents: number; created: boolean } | null>(null);
+  const [coupon,setCoupon]=useState("");
   const [submitError, setSubmitError] = useState("");
   const sending = useRef(false);
   const active = useRef(true);
@@ -555,7 +556,7 @@ function Simulation({ accountId }: { accountId: string }) {
       }
       let idempotencyKey: string;
       try {
-        idempotencyKey = await simulationKey(accountId, destinationCep, lines);
+        idempotencyKey = await simulationKey(accountId, destinationCep, lines, coupon);
       } catch {
         setSubmitError("Permita o armazenamento nesta aba para evitar pedidos duplicados.");
         return;
@@ -566,14 +567,14 @@ function Simulation({ accountId }: { accountId: string }) {
         return;
       }
       const { data, error } = await supabase.functions.invoke("octa-sim-multi-checkout", {
-        body: { idempotencyKey, destinationCep, items: lines },
+        body: { idempotencyKey, destinationCep, items: lines, ...(coupon ? {coupon} : {}) },
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (error || !data || data.simulation !== true || data.paymentAvailable !== false ||
           data.shippingStatus !== "manual_review" || data.documentationStatus !== "pending" ||
           typeof data.created !== "boolean" || typeof data.orderId !== "string" || !uuid.test(data.orderId) ||
           !Number.isSafeInteger(data.totalCents) || data.totalCents < 0) {
-        setSubmitError("Não foi possível confirmar a simulação. Consulte o histórico ou tente novamente nesta aba.");
+        setSubmitError("Não foi possível confirmar a simulação. Confira o cupom e o estoque ou consulte o histórico.");
         return;
       }
       if (active.current) setOrder({ id: data.orderId, totalCents: data.totalCents, created: data.created });
@@ -623,6 +624,11 @@ function Simulation({ accountId }: { accountId: string }) {
               O registro depende de SKUs autorizados no servidor. A documentação ficará pendente de
               revisão manual; não há pagamento ou envio automático.
             </p>
+            {!order && <label className="mt-3 block">Cupom opcional
+              <input className="block w-full rounded-md border bg-background p-2" disabled={busy} maxLength={20}
+                value={coupon} onChange={e=>setCoupon(e.target.value.trim().toUpperCase())}/>
+              <small>O servidor confirma o estoque, o preço e o desconto ao registrar a simulação.</small>
+            </label>}
             {submitError && (
               <p role="alert" className="mt-2 text-sm text-destructive">
                 {submitError}

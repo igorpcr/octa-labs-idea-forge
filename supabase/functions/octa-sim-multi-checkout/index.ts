@@ -29,7 +29,8 @@ Deno.serve(async (req: Request) => {
  catch{return respond(400,{error:"invalid_json"})}
  if(!payload||typeof payload!=="object"||Array.isArray(payload))return respond(422,{error:"invalid_body"});
  const x=payload as Record<string,unknown>;
- if(Object.keys(x).some(k=>!["idempotencyKey","items","destinationCep"].includes(k))||
+ if(Object.keys(x).some(k=>!["idempotencyKey","items","destinationCep","coupon"].includes(k))||
+ (x.coupon!==undefined && (typeof x.coupon!=="string"||!/^[A-Z0-9]{3,20}$/.test(x.coupon)))||
  typeof x.idempotencyKey!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.idempotencyKey)||
  typeof x.destinationCep!=="string"||!/^\d{8}$/.test(x.destinationCep)||
  !Array.isArray(x.items)||x.items.length<1||x.items.length>30||
@@ -40,7 +41,7 @@ Deno.serve(async (req: Request) => {
   const userRes=await fetch(`${url}/auth/v1/user`,{headers:{...headers,Authorization:auth},signal:AbortSignal.timeout(8000)});
   if(!userRes.ok)return respond(401,{error:"authentication_required"});
   const user=await userRes.json();if(typeof user?.id!=="string")return respond(401,{error:"authentication_required"});
-  const rpc=await fetch(`${url}/rest/v1/rpc/octa_sim_create_order`,{method:"POST",headers,body:JSON.stringify({p_buyer_id:user.id,p_idempotency_key:x.idempotencyKey,p_items:x.items,p_destination_cep:x.destinationCep}),signal:AbortSignal.timeout(10000)});
+  const rpc=await fetch(`${url}/rest/v1/rpc/octa_stage_cart`,{method:"POST",headers,body:JSON.stringify({p_buyer_id:user.id,p_idempotency_key:x.idempotencyKey,p_items:x.items,p_destination_cep:x.destinationCep,p_coupon:x.coupon??null}),signal:AbortSignal.timeout(10000)});
   if(!rpc.ok){const err=await rpc.json().catch(()=>({}));return respond(err.code==="23505"?409:err.code==="22023"?422:503,{error:err.code==="23505"?"idempotency_conflict":err.code==="22023"?"invalid_or_unavailable_cart":"simulation_unavailable",paymentAvailable:false})}
   const rows=await rpc.json();if(!Array.isArray(rows)||rows.length!==1)return respond(502,{error:"invalid_result"});
   return respond(200,{orderId:rows[0].order_id,created:rows[0].created,totalCents:rows[0].total_cents,documentationStatus:"pending",paymentAvailable:false,shippingStatus:"manual_review",simulation:true});

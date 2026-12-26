@@ -21,6 +21,9 @@ export const historySchema = z
         created_at: z.string().datetime({ offset: true }),
         status: z.enum(["draft", "shipping_pending", "ready", "failed", "documentation_pending", "documentation_received", "reviewed", "cancelled"]),
         subtotal_cents: z.number().int().nonnegative().safe(),
+        discount:z.number().int().nonnegative().optional(),
+        tracking:z.string().optional(),
+        updates:z.array(z.object({at:z.string().datetime({offset:true}),event:z.string()}).strict()).optional(),
         lines: z.array(z.object({title:z.string(), quantity:z.number().int().positive(), unit:z.number().int().nonnegative()}).strict()).optional(),
         mail: z.array(z.object({
           at: z.string().datetime({ offset: true }),
@@ -72,6 +75,7 @@ export function useHistory(accountId:string,verified:boolean) {
     queryKey: ["my-demo-history", accountId],
     enabled: verified,
     retry: false,
+    refetchInterval: verified ? 60000 : false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase.rpc("octa_customer_history", {}).abortSignal(signal);
@@ -83,7 +87,7 @@ export function useHistory(accountId:string,verified:boolean) {
 
 export function MyDemoHistory({ accountId, verified, notifications=false }: { accountId: string; verified: boolean; notifications?: boolean }) {
   const history=useHistory(accountId,verified);
-  const rows=history.data?.filter(r=>!notifications||r.mail?.length)??[];
+  const rows=history.data?.filter(r=>!notifications||r.mail?.length||r.updates?.length)??[];
   return (
     <section className="rounded-xl border p-4 space-y-3">
       <h2 className="font-semibold">{notifications?"Notificações":"Meus pedidos de teste"}</h2>
@@ -106,7 +110,7 @@ export function MyDemoHistory({ accountId, verified, notifications=false }: { ac
             rows.map((row) => (
               <details key={row.id} className="border-t pt-3 text-sm">
                 <summary className="cursor-pointer font-medium">
-                  #{row.id.slice(0, 8)} · {notifications?"Confirmação da simulação":labels[row.status]}
+                  #{row.id.slice(0, 8)} · {notifications?(row.updates?.[0]?.event??"Confirmação da simulação"):labels[row.status]}
                   <span className="block mt-1 text-muted-foreground">
                     {new Date(row.created_at).toLocaleString("pt-BR")} ·{" "}
                     {(row.subtotal_cents / 100).toLocaleString("pt-BR", {
@@ -123,6 +127,9 @@ export function MyDemoHistory({ accountId, verified, notifications=false }: { ac
                 {!notifications&&<ul className="my-3 space-y-2">{row.lines?.map((line,i)=><li key={i} className="break-words">
                   {line.quantity} × {line.title} · {(line.unit/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})} por unidade
                 </li>)}</ul>}
+                {!!row.discount&&<p>Desconto aplicado · {(row.discount/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>}
+                {row.tracking&&<p>Rastreio de teste · {row.tracking}</p>}
+                {row.updates?.map((e,i)=><p key={i}>{new Date(e.at).toLocaleString("pt-BR")} · {e.event}</p>)}
                 <MailPreview row={row} />
               </details>
             ))

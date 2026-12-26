@@ -84,6 +84,18 @@ function Module({area}:{area:string}){
    }catch{if(rev===generation.current)fail("Resultado incerto. Atualize antes de tentar novamente.");}
    finally{pending.current=false;lock(false);}
  }
+ async function sync(e:FormEvent<HTMLFormElement>,item:Entry){
+  e.preventDefault();
+  if(pending.current)return;
+  pending.current=true;lock(true);fail("");
+  const external=String(new FormData(e.currentTarget).get("external")).trim();
+  try{
+   const {data,error}=await supabase.functions.invoke("octa-stage-shipment",{body:{order:item.id.slice(9),external}});
+   if(error||data?.ok!==true)throw Error();
+   refresh(x=>x+1);
+  }catch{fail("Não foi possível sincronizar. Confira a etiqueta de teste, o CEP e a permissão.");}
+  finally{pending.current=false;lock(false);}
+ }
  function editor(item?:Entry){
   if(!data||!data.options.length||item?.locked)return null;
   return <form onSubmit={e=>void save(e,item)} className="mt-4 grid gap-3">
@@ -112,7 +124,12 @@ function Module({area}:{area:string}){
    {rows.slice(offset,offset+size).map(i=><details key={i.id+":"+i.version} className="rounded-xl border border-slate-700 bg-slate-900 p-4 break-words">
     <summary className="cursor-pointer font-medium">{i.name} <span className="text-emerald-300">{i.state}</span></summary>
     <dl className="mt-3 space-y-2 text-sm">{Object.entries(i.info).map(([k,v])=><div key={k}><dt className="text-slate-400">{k}</dt><dd>{v}</dd></div>)}</dl>
-    {editor(i)}
+    {area==="entregas"&&i.id.startsWith("Checkout-")&&data.options.length>0&&
+    <form className="mt-4 space-y-2" onSubmit={e=>void sync(e,i)}>
+     <label>ID da etiqueta SuperFrete de teste<input className={base} required minLength={6} maxLength={80} name="external" defaultValue={i.info["SuperFrete"]??""} readOnly={!!i.info["SuperFrete"]}/></label>
+     <button disabled={busy} className={btn}>Sincronizar rastreio</button>
+    </form>}
+    {!i.info["SuperFrete"]&&editor(i)}
    </details>)}
    {rows.length>size&&<div className="flex gap-3"><button className={btn} disabled={!offset} onClick={()=>move(offset-size)}>Anterior</button><button className={btn} disabled={offset+size>=rows.length} onClick={()=>move(offset+size)}>Próxima</button></div>}
   </>}

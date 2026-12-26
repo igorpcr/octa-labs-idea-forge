@@ -69,3 +69,11 @@ it("separates retries by account, destination and quantities",async()=>{
   expect(await simulationKey("a","11111111",items)).not.toBe(key);
   expect(await simulationKey("a","00000000",items.map(i=>({...i,quantity:3})))).not.toBe(key);
 });
+
+it("keeps the coupon scoped to a distinct retry key",async()=>{
+ const items=[{sku:"test",quantity:2}];
+ const base=await simulationKey("a","00000000",items);
+ const key=await simulationKey("a","00000000",items,"TESTE");
+ expect(key).not.toBe(base);
+ expect(await simulationKey("a","00000000",items,"TESTE")).toBe(key);
+});
