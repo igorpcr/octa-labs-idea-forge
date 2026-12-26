@@ -1,3 +1,4 @@
+import { useAccount } from "@/components/auth-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import catalogMapping from "../../docs/catalog-mapping-review.json";
@@ -497,50 +498,89 @@ export function ReviewPage() {
     </CheckoutShell>
   );
 }
+// Keep only a digest and a random request ID in this tab, never the raw address or account.
+export async function simulationKey(account: string, cep: string, lines: {sku: string; quantity: number}[]) {
+  const canonical = [...lines].sort((a,b) => a.sku.localeCompare(b.sku));
+  const input = new TextEncoder().encode(JSON.stringify([account, cep, canonical]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  const slot = "octa-sim-v1:" + Array.from(digest, n => n.toString(16).padStart(2,"0")).join("");
+  const prior = sessionStorage.getItem(slot);
+  if (prior && uuid.test(prior)) return prior;
+  const key = crypto.randomUUID();
+  sessionStorage.setItem(slot, key);
+  return key;
+}
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export function PaymentPage() {
   const { delivery, items } = useCart();
+  const { user, loading, recovery, sessionIssue } = useAccount();
+  const identity = JSON.stringify([user?.id, delivery.cep, items.map(i => [i.id,i.name,i.quantity])]);
+  if (loading || recovery || sessionIssue || !user) {
+    return <CheckoutShell step={3} title="Simulação">
+      {loading ? <p role="status">Verificando sessão…</p> : <>
+        <p>Entre na sua conta para registrar a simulação.</p>
+        <Link to="/auth" search={{ redirect: "/finalizar/pagamento" }}>Acessar minha conta</Link>
+      </>}
+    </CheckoutShell>;
+  }
+  return <Simulation key={identity} accountId={user.id} />;
+}
+
+function Simulation({ accountId }: { accountId: string }) {
+  const { delivery, items } = useCart();
   const [busy, setBusy] = useState(false);
-  const [order, setOrder] = useState<{ id: string; totalCents: number } | null>(null);
+  const [order, setOrder] = useState<{ id: string; totalCents: number; created: boolean } | null>(null);
   const [submitError, setSubmitError] = useState("");
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const sending = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   async function createSimulatedOrder() {
-    if (!validDelivery(delivery) || !items.length || busy) return;
+    if (!validDelivery(delivery) || !items.length || sending.current || order) return;
+    sending.current = true;
     setBusy(true);
     setSubmitError("");
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        setSubmitError("Entre na sua conta para registrar a simulação.");
+      const destinationCep = delivery.cep.replace(/\D/g, "");
+      const lines = items.map(i => ({
+        sku: catalogMapping.products.find(p => p.displayTitle === i.name)?.serverSku ?? "",
+        quantity: i.quantity,
+      }));
+      if (lines.length > 30 || lines.some(i => !i.sku || !Number.isSafeInteger(i.quantity) || i.quantity < 1 || i.quantity > 99)) {
+        setSubmitError("Revise os itens e as quantidades do carrinho antes de continuar.");
+        return;
+      }
+      let idempotencyKey: string;
+      try {
+        idempotencyKey = await simulationKey(accountId, destinationCep, lines);
+      } catch {
+        setSubmitError("Permita o armazenamento nesta aba para evitar pedidos duplicados.");
+        return;
+      }
+      const { data: { session }, error: authError } = await supabase.auth.getSession();
+      if (!active.current || authError || !session?.access_token || session.user.id !== accountId) {
+        setSubmitError("A sessão mudou. Entre novamente antes de registrar a simulação.");
         return;
       }
       const { data, error } = await supabase.functions.invoke("octa-sim-multi-checkout", {
-        body: {
-          idempotencyKey: requestKey,
-          destinationCep: delivery.cep.replace(/\D/g, ""),
-          items: items.map((i) => ({
-            sku: catalogMapping.products.find((p) => p.displayTitle === i.name)?.serverSku ?? "",
-            quantity: i.quantity,
-          })),
-        },
+        body: { idempotencyKey, destinationCep, items: lines },
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
-      if (
-        error ||
-        !data ||
-        typeof data.orderId !== "string" ||
-        !Number.isSafeInteger(data.totalCents)
-      ) {
-        setSubmitError(
-          "Não foi possível registrar a simulação. Confira a disponibilidade dos SKUs no servidor.",
-        );
+      if (error || !data || data.simulation !== true || data.paymentAvailable !== false ||
+          data.shippingStatus !== "manual_review" || data.documentationStatus !== "pending" ||
+          typeof data.created !== "boolean" || typeof data.orderId !== "string" || !uuid.test(data.orderId) ||
+          !Number.isSafeInteger(data.totalCents) || data.totalCents < 0) {
+        setSubmitError("Não foi possível confirmar a simulação. Consulte o histórico ou tente novamente nesta aba.");
         return;
       }
-      setOrder({ id: data.orderId, totalCents: data.totalCents });
+      if (active.current) setOrder({ id: data.orderId, totalCents: data.totalCents, created: data.created });
     } catch {
       setSubmitError("Serviço de homologação indisponível. Nenhuma cobrança foi criada.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -589,10 +629,11 @@ export function PaymentPage() {
               </p>
             )}
             {order ? (
-              <p className="mt-3 text-sm">
-                Simulação registrada: <strong>{order.id}</strong> · Total {money(order.totalCents)}{" "}
-                · Documentação pendente.
-              </p>
+              <div className="mt-3 break-words text-sm" role="status">
+                <p>{order.created ? "Simulação registrada" : "Simulação já registrada"} · <strong>{order.id}</strong></p>
+                <p>Valor registrado pelo servidor {money(order.totalCents)} · Sem cobrança ou envio.</p>
+                <Link className="underline" to="/auth">Ver histórico na minha conta</Link>
+              </div>
             ) : (
               <Button
                 type="button"

@@ -1,7 +1,7 @@
-export type AuthDestination = "/" | "/admin/blackpix" | "/admin/checkout-homologacao";
+export type AuthDestination = "/finalizar/pagamento" | "/" | "/admin/blackpix" | "/admin/checkout-homologacao";
 
 export function safeAuthDestination(value: unknown): AuthDestination {
-  return value === "/admin/blackpix" || value === "/admin/checkout-homologacao" ? value : "/";
+  return value === "/finalizar/pagamento" || value === "/admin/blackpix" || value === "/admin/checkout-homologacao" ? value : "/";
 }
 
 export function signupNeedsConfirmation(session: unknown) {
