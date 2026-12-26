@@ -1,4 +1,6 @@
-import { MyDemoHistory } from "@/components/my-demo-history";
+import { CustomerEditor } from "@/components/customer-editor";
+import { octaContact } from "@/lib/octa-contact";
+import { MyDemoHistory, useHistory } from "@/components/my-demo-history";
 import { AccountPassword } from "@/components/account-password";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
@@ -87,19 +89,13 @@ function AuthPage() {
   }
   const inputClass = "h-12 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return <div className="min-h-screen bg-background text-foreground"><style>{capturedCSS}</style><ImportedHeader />
-    <main className="mx-auto w-full max-w-md px-5 py-12 sm:py-16">
+    <main className={"mx-auto w-full px-5 py-12 sm:py-16 "+(user?"max-w-5xl":"max-w-md")}>
       <div className="flex items-center gap-2 text-highlight"><ShieldCheck size={20} /><span className="text-sm font-semibold">OCTA LABS</span></div>
       <h1 className="mt-4 text-3xl font-semibold">{user ? "Minha conta" : mode === "signup" ? "Criar conta" : mode === "forgot" ? "Recuperar senha" : "Entrar"}</h1>
       {loading ? <p role="status" className="mt-8 text-muted-foreground">Verificando acesso…</p> : user ? <section className="mt-8 space-y-5">
         <p className="break-words text-muted-foreground">{user.email}</p>
-        {!sessionIssue && !recovery && import.meta.env["VITE_SUPABASE_URL"] === "https://uwxkqxogymsrmytoklaz.supabase.co" && <MyDemoHistory key={user.id} accountId={user.id} verified={assurance === "aal2"} />}
-        <details key={user.id}><summary className="cursor-pointer font-medium">Alterar senha</summary>
-          <AccountPassword accountId={user.id} requireRecovery={false} />
-        </details>
-        {!sessionIssue && !recovery && (assurance === "aal2" ? <>
-          <AdminAccessBoundary compact><AdminNavigation /></AdminAccessBoundary>
-          <AdminMfaPanel key={user.id + ":manage"} mode="manage" />
-        </> : <AdminMfaPanel key={user.id + ":verify"} mode="verify" />)}
+        {sessionIssue || recovery ? <p role="alert">Conclua a recuperação ou entre novamente para acessar seus dados.</p> :
+          <CustomerArea key={user.id} accountId={user.id} verified={assurance==="aal2"} />}
         <Button variant="outline" className="w-full" disabled={busy} onClick={() => { setBusy(true); void signOut().catch(() => setError("Não foi possível sair. Tente novamente.")).finally(() => setBusy(false)); }}>Sair da conta</Button>
       </section> : <>
         {mode !== "forgot" && <div className="mt-7 grid grid-cols-2 gap-1 border-b border-border pb-3" role="tablist" aria-label="Acesso à conta"><Button role="tab" aria-selected={mode === "login"} variant={mode === "login" ? "secondary" : "ghost"} disabled={busy} onClick={() => changeMode("login")}>Entrar</Button><Button role="tab" aria-selected={mode === "signup"} variant={mode === "signup" ? "secondary" : "ghost"} disabled={busy} onClick={() => changeMode("signup")}>Criar conta</Button></div>}
@@ -116,4 +112,43 @@ function AuthPage() {
       {error && <p role="alert" className="mt-5 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="mt-5 text-sm leading-relaxed text-highlight">{notice}</p>}
     </main><ImportedFooter /></div>;
+}
+const sections=["Visão geral","Meus dados","Endereços","Pedidos","Notificações","Segurança","Atendimento"] as const;
+type Section=typeof sections[number];
+export function CustomerArea({accountId,verified}:{accountId:string;verified:boolean}){
+  const [page,go]=useState<Section>("Visão geral");
+  const stage=import.meta.env["VITE_SUPABASE_URL"]==="https://uwxkqxogymsrmytoklaz.supabase.co";
+  const history=useHistory(accountId,verified&&stage&&page==="Visão geral");
+  const secure=<AdminMfaPanel key={verified?"manage":"verify"} mode={verified?"manage":"verify"}/>;
+  return <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+    <nav aria-label="Central do cliente" className="grid grid-cols-2 gap-1 self-start rounded-xl border p-2 md:grid-cols-1">
+      {sections.map(name=><button type="button" key={name} aria-current={name===page?"page":undefined}
+        className={"rounded-lg px-2 py-3 text-left text-sm font-medium "+(name===page?"bg-emerald-300 text-slate-950":"hover:bg-muted")}
+        onClick={()=>go(name)}>{name}</button>)}
+    </nav>
+    <div key={page} className="min-w-0 space-y-5">
+      {page==="Atendimento"?<section className="rounded-xl border p-5 space-y-4">
+        <h2 className="text-xl font-semibold">Como podemos ajudar?</h2>
+        <p>Para dúvidas sobre um pedido de teste, informe apenas o número da simulação. Nunca compartilhe senhas ou códigos.</p>
+        <div className="flex flex-wrap gap-4 underline"><a href="/faq">Perguntas frequentes</a><a href="/contato">Contato</a>
+        <a href={"mailto:"+octaContact.email}>E-mail</a><a href={octaContact.whatsapp} target="_blank" rel="noreferrer">WhatsApp</a></div>
+      </section>:page==="Segurança"?<>
+        {secure}
+        <details className="rounded-xl border p-4"><summary className="cursor-pointer">Alterar senha</summary><AccountPassword accountId={accountId} requireRecovery={false}/></details>
+      </>:!verified?<><p>Confirme o segundo fator para abrir os dados da sua conta.</p>{secure}</>:!stage?<p>Central disponível apenas na homologação.</p>:
+      page==="Visão geral"?<>
+        <section className="rounded-xl bg-slate-950 text-white p-5 space-y-4">
+          <p className="text-xs uppercase tracking-widest text-emerald-300">Homologação · Verificação em duas etapas ativa</p>
+          <h2 className="text-xl font-semibold">Atividade recente</h2>
+          {history.isError?<Button variant="outline" onClick={()=>void history.refetch()}>Tentar novamente</Button>:history.data?
+          <div className="grid grid-cols-2 gap-3">{(["Pedidos","Notificações"] as const).map((name,i)=>
+            <button key={name} className="rounded-lg border border-slate-700 p-3 text-left text-sm" onClick={()=>go(name)}>
+            <span className="block text-3xl font-semibold">{i?history.data?.filter(r=>r.mail?.length).length:history.data?.length}</span>{name}</button>)}</div>:<p role="status">Carregando…</p>}
+          <p className="text-sm">Resumo das últimas 20 simulações. Sem cobrança ou envio.</p>
+        </section>
+        <AdminAccessBoundary compact><AdminNavigation /></AdminAccessBoundary>
+      </>:page==="Pedidos"||page==="Notificações"?<MyDemoHistory accountId={accountId} verified={verified} notifications={page==="Notificações"}/>:
+      <CustomerEditor accountId={accountId} addresses={page==="Endereços"}/>}
+    </div>
+  </div>;
 }
