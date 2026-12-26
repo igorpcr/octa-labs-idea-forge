@@ -21,11 +21,50 @@ export const historySchema = z
         created_at: z.string().datetime({ offset: true }),
         status: z.enum(["draft", "shipping_pending", "ready", "failed", "documentation_pending", "documentation_received", "reviewed", "cancelled"]),
         subtotal_cents: z.number().int().nonnegative().safe(),
+        mail: z.array(z.object({
+          at: z.string().datetime({ offset: true }),
+          result: z.enum(["failed", "simulated"]),
+        }).strict()).min(1).max(3).optional(),
         units: z.number().int().nonnegative().safe(),
       })
       .strict(),
   )
   .max(20);
+
+// No recipient or delivery credentials on the client. A future adapter must
+// build this payload on the server from trusted order data only.
+export function confirmationEmail(orderId: string) {
+  const id = z.string().uuid().parse(orderId);
+  const subject = "[Teste] OCTA Labs · Simulação registrada #" + id.slice(0, 8);
+  const note = "Nenhuma cobrança ou postagem foi gerada. Você pode acompanhar a simulação em Minha conta.";
+  const text = [subject, "Pedido " + id, note].join("\n\n");
+  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+    <body style="margin:0;background:#0c1320;color:#f5f7fc;font:15px/1.5 Arial,sans-serif">
+    <div style="max-width:520px;padding:20px;margin:auto">
+    <strong style="letter-spacing:3px">OCTA LABS</strong>
+    <p style="color:#75e5bd">HOMOLOGAÇÃO · E-MAIL SIMULADO</p>
+    <h1 style="font-size:21px">Simulação registrada</h1>
+    <p style="overflow-wrap:anywhere;color:#c5d1e4">Pedido ${id}</p>
+    <p>${note}</p></div></body></html>`;
+  return { subject, text, html, idempotencyKey: "simulation_created_v1:" + id };
+}
+
+export function MailPreview({ row }: { row: z.infer<typeof historySchema>[number] }) {
+  if (!row.mail) return null;
+  const ok = row.mail.at(-1)?.result === "simulated";
+  const message = confirmationEmail(row.id);
+  return <section className="mt-4 space-y-2 border-t pt-3">
+    <h3 className="font-semibold">{ok ? "E-mail simulado" : "Falha na simulação do e-mail"}</h3>
+    <p>Nenhum e-mail foi enviado. O pedido continua registrado.</p>
+    <ol>{row.mail.map((entry, i) => <li key={i}>
+      Tentativa {i + 1} · {new Date(entry.at).toLocaleString("pt-BR")} · {entry.result === "simulated" ? "Simulada" : "Falhou"}
+    </li>)}</ol>
+    <details><summary className="cursor-pointer underline">Prévia do e-mail</summary>
+      <p className="my-2">{message.subject}</p>
+      <iframe loading="lazy" className="w-full rounded-lg" height="350" sandbox="" title={message.subject} srcDoc={message.html} />
+    </details>
+  </section>;
+}
 
 export function MyDemoHistory({ accountId, verified }: { accountId: string; verified: boolean }) {
   const history = useQuery({
@@ -34,7 +73,7 @@ export function MyDemoHistory({ accountId, verified }: { accountId: string; veri
     retry: false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
-      const { data, error } = await supabase.rpc("octa_my_demo_history", {}).abortSignal(signal);
+      const { data, error } = await supabase.rpc("octa_my_history_with_mail", {}).abortSignal(signal);
       if (error) throw new Error("history_unavailable");
       return historySchema.parse(data);
     },
@@ -75,6 +114,7 @@ export function MyDemoHistory({ accountId, verified }: { accountId: string; veri
                 <p>
                   {row.units} {row.units === 1 ? "unidade" : "unidades"} · Sem cobrança
                 </p>
+                <MailPreview row={row} />
               </details>
             ))
           )}
