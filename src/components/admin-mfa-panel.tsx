@@ -119,9 +119,9 @@ export function AdminMfaPanel({ mode, onVerified }: { mode: "verify" | "manage";
   const canEnroll = !enrollment && (mode === "manage" || (!otherVerified && factors.length === 0));
   return <section aria-label="Autenticação em duas etapas" className="space-y-4 rounded-lg border border-border p-4 sm:p-5">
     <div className="flex items-center gap-2"><ShieldCheck aria-hidden="true" className="size-5 text-primary"/><h2 className="text-lg font-semibold">Autenticação em duas etapas</h2></div>
-    <p className="text-sm text-muted-foreground">{mode === "verify" ? "A administração exige a confirmação em um aplicativo autenticador." : "Gerencie a configuração do seu autenticador e mantenha um dispositivo de reserva."}</p>
+    <p className="text-sm text-muted-foreground">{mode === "verify" ? "Use um aplicativo autenticador para acessar o histórico e outras áreas protegidas." : "Gerencie a configuração do seu autenticador e mantenha um dispositivo de reserva."}</p>
     {loading ? <p role="status">Consultando autenticadores…</p> : loadFailed ? <>
-      <p role="alert">Não foi possível consultar os autenticadores. O acesso administrativo permanece protegido.</p>
+      <p role="alert">Não foi possível consultar os autenticadores. O acesso aos dados privados permanece protegido.</p>
       <Button type="button" variant="outline" onClick={() => setRevision(value => value + 1)}>Tentar novamente</Button>
     </> : <>
       {mode === "manage" && factors.length > 0 && <ul className="space-y-2 text-sm">{factors.map((factor, index) => <li key={factor.id} className="break-words">Autenticador {index + 1} · Ativo</li>)}</ul>}

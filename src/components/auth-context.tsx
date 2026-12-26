@@ -29,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let confirmationTracked = false;
     let lastSignIn: string | null = null;
+    let previousLevel: "aal1" | "aal2" | null = null;
     let accountId: string | null = null;
     try {
       return observeAuthSession(supabase.auth, {
@@ -37,7 +38,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const nextId = account?.id ?? null;
           // Remove any cached private data immediately when an account changes.
           // This is synchronous and never calls Supabase Auth.
-          if ((accountId && accountId !== nextId) || event === "SIGNED_OUT") queryClient.clear();
+          const level = clientAssurance(session?.access_token);
+          if ((accountId && accountId !== nextId) || event === "SIGNED_OUT" ||
+              (previousLevel === "aal2" && level !== "aal2") || event === "PASSWORD_RECOVERY") {
+            queryClient.clear();
+          }
+          previousLevel = level;
           const accountChanged = accountId !== nextId;
           accountId = nextId;
           // Update de-duplication state even when rapid auth transitions supersede
@@ -45,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (event === "INITIAL_SESSION") lastSignIn = account ? `${account.id}:${account.last_sign_in_at ?? ""}` : null;
           if (event === "SIGNED_OUT") lastSignIn = null;
           setUser(previous => event === "TOKEN_REFRESHED" && previous?.id === nextId ? previous : account);
-          setAssurance(clientAssurance(session?.access_token));
+          setAssurance(level);
           setSessionIssue(false);
           setLoading(false);
           if (event === "PASSWORD_RECOVERY" && account) setRecovery(true);
@@ -54,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         async onEffects(event, session) {
           const account = session?.user;
           const signIn = account ? `${account.id}:${account.last_sign_in_at ?? ""}` : null;
+          // Focus restoration may emit SIGNED_IN again. Avoid remounting active routes.
+          const repeated = event === "SIGNED_IN" && signIn !== null && signIn === lastSignIn;
           const confirmingEmail = emailConfirmationReturn && !confirmationTracked;
           // Analytics must not prevent session initialization, persistence or navigation.
           try {
@@ -68,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } catch {
             // Non-essential tracking can fail in a preview or a restricted browser.
           }
-          if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
+          if (repeated || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
           await Promise.allSettled([
             router.invalidate(),
             ...(event === "SIGNED_OUT" ? [] : [queryClient.invalidateQueries()]),

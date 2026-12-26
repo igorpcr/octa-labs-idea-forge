@@ -33,7 +33,7 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  function changeMode(next: typeof mode) { setMode(next); setError(null); setNotice(null); setPassword(""); setConfirm(""); }
+  function changeMode(next: typeof mode) { setMode(next); setVisible(false); setError(null); setNotice(null); setPassword(""); setConfirm(""); }
   async function socialSignIn(provider: "google") {
     setBusy(true); setError(null);
     try {
@@ -59,7 +59,9 @@ function AuthPage() {
         if (error) throw error;
         // Existing-address obfuscated responses are not new registrations.
         if (data.user && data.user.identities && data.user.identities.length > 0) {
-          window.__octaEvents?.track?.("project.signup_completed", { confirmation_required: signupNeedsConfirmation(data.session) });
+          try {
+            window.__octaEvents?.track?.("project.signup_completed", { confirmation_required: signupNeedsConfirmation(data.session) });
+          } catch { /* Analytics must not interrupt a successful signup. */ }
         }
         setPassword(""); setConfirm("");
         if (signupNeedsConfirmation(data.session)) setNotice("Confira seu e-mail e clique no link de confirmação antes de entrar.");
@@ -94,7 +96,10 @@ function AuthPage() {
         <details key={user.id}><summary className="cursor-pointer font-medium">Alterar senha</summary>
           <AccountPassword accountId={user.id} requireRecovery={false} />
         </details>
-        <AdminAccessBoundary compact><AdminNavigation /><AdminMfaPanel mode="manage" /></AdminAccessBoundary>
+        {!sessionIssue && !recovery && (assurance === "aal2" ? <>
+          <AdminAccessBoundary compact><AdminNavigation /></AdminAccessBoundary>
+          <AdminMfaPanel key={user.id + ":manage"} mode="manage" />
+        </> : <AdminMfaPanel key={user.id + ":verify"} mode="verify" />)}
         <Button variant="outline" className="w-full" disabled={busy} onClick={() => { setBusy(true); void signOut().catch(() => setError("Não foi possível sair. Tente novamente.")).finally(() => setBusy(false)); }}>Sair da conta</Button>
       </section> : <>
         {mode !== "forgot" && <div className="mt-7 grid grid-cols-2 gap-1 border-b border-border pb-3" role="tablist" aria-label="Acesso à conta"><Button role="tab" aria-selected={mode === "login"} variant={mode === "login" ? "secondary" : "ghost"} disabled={busy} onClick={() => changeMode("login")}>Entrar</Button><Button role="tab" aria-selected={mode === "signup"} variant={mode === "signup" ? "secondary" : "ghost"} disabled={busy} onClick={() => changeMode("signup")}>Criar conta</Button></div>}

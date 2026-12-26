@@ -104,6 +104,29 @@ describe("Account analytics", () => {
     await emit("PASSWORD_RECOVERY");
     expect(window.__octaEvents?.track).not.toHaveBeenCalled();
   });
+  it("does not reload routes when a tab restores the same login", async () => {
+    await mount();
+    await emit("INITIAL_SESSION");
+    mocks.router.invalidate.mockClear();
+    mocks.query.invalidateQueries.mockClear();
+    await emit("SIGNED_IN");
+    expect(mocks.router.invalidate).not.toHaveBeenCalled();
+    expect(mocks.query.invalidateQueries).not.toHaveBeenCalled();
+    await emit("SIGNED_IN", { user: { id: "another" } });
+    expect(mocks.router.invalidate).toHaveBeenCalledTimes(1);
+  });
+  it("drops private cache on MFA downgrade, recovery and account switch", async () => {
+    await mount();
+    const token = (aal: string) => "mock." + btoa(JSON.stringify({ aal })) + ".test";
+    await emit("INITIAL_SESSION", { ...session, access_token: token("aal2") });
+    mocks.query.clear.mockClear();
+    await emit("TOKEN_REFRESHED", { ...session, access_token: token("aal1") });
+    expect(mocks.query.clear).toHaveBeenCalledTimes(1);
+    await emit("PASSWORD_RECOVERY");
+    expect(mocks.query.clear).toHaveBeenCalledTimes(2);
+    await emit("SIGNED_IN", { user: { id: "another" } });
+    expect(mocks.query.clear).toHaveBeenCalledTimes(3);
+  });
   it("counts a later login after signout", async () => {
     await mount();
     await emit("SIGNED_IN");

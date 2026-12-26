@@ -83,6 +83,12 @@ describe("Existing account flow events", () => {
       { confirmation_required: true },
     );
   });
+  it("keeps signup confirmation visible if optional telemetry fails", async () => {
+    window.__octaEvents = { track: () => { throw new Error("offline"); } };
+    mocks.signup.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+    await register();
+    expect(screen.getByText(/Confira seu e-mail e clique/)).toBeInTheDocument();
+  });
   it("does not count rejected or obfuscated duplicate signups", async () => {
     mocks.signup.mockResolvedValue({
       data: { user: { identities: [] }, session: null },
